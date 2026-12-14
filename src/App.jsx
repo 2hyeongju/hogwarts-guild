@@ -5,39 +5,19 @@ import {
   Settings, LogOut, Search, Clock, Upload,
   CheckCircle2, Dices, ChevronRight, RotateCcw, Award
 } from 'lucide-react';
-import { initializeApp } from 'firebase/app';
-import {
-  getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged
-} from 'firebase/auth';
-import {
-  getFirestore, doc, setDoc, updateDoc, deleteDoc, addDoc,
-  onSnapshot, collection
-} from 'firebase/firestore';
-
-// ============================================================================
-// FIREBASE INITIALIZATION (OUTSIDE COMPONENT - MANDATORY)
-// ============================================================================
-const firebaseConfig = typeof __firebase_config !== 'undefined'
-  ? JSON.parse(__firebase_config)
-  : { apiKey: "demo", authDomain: "demo", projectId: "demo" };
-
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const appId = typeof __app_id !== 'undefined' ? __app_id : 'hogwarts-classic-maple';
+import { supabase } from './supabaseClient';
 
 const DISCORD_SERVER_ID = '1581650273330397186';
 const TARGET_LEVEL = 70;
+const ADMIN_IGNS = ['nubchi', 'shelti']; // 자동 관리자(덤블도어) 인식 닉네임 (소문자)
 
 // ============================================================================
 // CLASSIC MAPLESTORY REUSABLE UI PRIMITIVES
 // ============================================================================
 
-/** Classic MapleStory Blue-Header Window Panel */
 function MapleWindow({ title, icon, rightExtra, children, className = "" }) {
   return (
     <div className={`border-2 border-[#08111F] bg-[#112138] shadow-[3px_3px_0px_rgba(0,0,0,0.55)] ${className}`}>
-      {/* Classic Maple Blue Gradient Title Bar */}
       <div
         className="flex items-center justify-between px-3 py-1.5 border-b-2 border-[#08111F] select-none"
         style={{ background: 'linear-gradient(180deg, #3A7BD5 0%, #245BA6 55%, #1A467A 100%)' }}
@@ -50,13 +30,11 @@ function MapleWindow({ title, icon, rightExtra, children, className = "" }) {
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {rightExtra}
-          {/* Classic square window control button */}
           <div className="w-4 h-4 bg-[#C8D9EE] border border-[#0B1626] shadow-[inset_1px_1px_0px_#FFFFFF,inset_-1px_-1px_0px_#6B8BB3] flex items-center justify-center">
             <div className="w-2 h-2 border border-[#1A467A]" />
           </div>
         </div>
       </div>
-      {/* Dark Navy Inset Body */}
       <div className="p-4 border border-[#2A4A73]/80">
         {children}
       </div>
@@ -64,7 +42,6 @@ function MapleWindow({ title, icon, rightExtra, children, className = "" }) {
   );
 }
 
-/** Classic MapleStory Orange Bevel Button */
 function MapleButton({ children, onClick, type = "button", variant = "orange", disabled = false, className = "" }) {
   const styles = {
     orange: "bg-gradient-to-b from-[#FFB347] via-[#F2992E] to-[#D97706] hover:brightness-105 text-white border-[#0B1626] shadow-[inset_1px_1px_0px_#FFE0A3,inset_-1px_-1px_0px_#9A4D00,2px_2px_0px_rgba(0,0,0,0.5)]",
@@ -88,8 +65,6 @@ function MapleButton({ children, onClick, type = "button", variant = "orange", d
 // ============================================================================
 // CUSTOM CUTE HOGWARTS + CLASSIC MAPLESTORY SVG MASCOTS
 // ============================================================================
-
-/** 1. Wizard Orange Mushroom (마법사 주황버섯) */
 function WizardMushroomSVG({ className = "w-20 h-20" }) {
   return (
     <svg viewBox="0 0 120 120" className={`${className} drop-shadow-[0_2px_4px_rgba(0,0,0,0.55)]`} fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -126,7 +101,6 @@ function WizardMushroomSVG({ className = "w-20 h-20" }) {
   );
 }
 
-/** 2. Hogwarts Slime (안경 쓴 슬라임 마법사) */
 function HogwartsSlimeSVG({ className = "w-16 h-16" }) {
   return (
     <svg viewBox="0 0 100 100" className={`${className} drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]`} fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -150,7 +124,6 @@ function HogwartsSlimeSVG({ className = "w-16 h-16" }) {
   );
 }
 
-/** 3. Owl Post Snowy Owl (부엉이 우편부) */
 function SnowyOwlSVG({ className = "w-16 h-16" }) {
   return (
     <svg viewBox="0 0 100 100" className={`${className} drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]`} fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -171,7 +144,6 @@ function SnowyOwlSVG({ className = "w-16 h-16" }) {
   );
 }
 
-/** 4. Hogwarts Ribbon Pig (리본돼지 마법사) */
 function RibbonPigSVG({ className = "w-16 h-16" }) {
   return (
     <svg viewBox="0 0 100 100" className={`${className} drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]`} fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -194,7 +166,6 @@ function RibbonPigSVG({ className = "w-16 h-16" }) {
   );
 }
 
-/** 5. Wizard Blue Snail (마법사 파란달팽이) */
 function BlueSnailSVG({ className = "w-14 h-14" }) {
   return (
     <svg viewBox="0 0 100 100" className={`${className} drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]`} fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -222,11 +193,9 @@ const T = {
     loginWindowTitle: '호그와트 마법학교 디스코드 인증 로그인',
     loginDesc: '디스코드 서버 멤버 인증 후 모든 길드 기능을 이용할 수 있습니다.',
     serverVerify: '인증 대상 디스코드 서버',
-    serverVerified: '서버 멤버십 확인 완료',
-    loginAsAdmin: '디스코드 관리자(덤블도어)로 로그인',
-    loginAsMember: '디스코드 길드원으로 로그인',
+    serverVerified: '서버 멤버십 확인 필요',
     loginBtn: 'Log in with Discord',
-    ignPlaceholder: '인게임 닉네임 (예: NUBCHI)',
+    ignPlaceholder: '인게임 닉네임 (예: Shelti)',
     levelLabel: '레벨',
     jobLabel: '직업',
     editProfile: '내 정보',
@@ -263,7 +232,6 @@ const T = {
     drawBtn: 'DRAW!',
     officialDrawBtn: '공식 추첨 실행 (관리자)',
     drawing: '추첨 중...',
-    drawWinners: '당첨자 발표',
     setAsLastWinner: '저번 주 당첨자로 등록',
     adminDrawPanel: '이번 주 갈레온 현황 & 드로우 명단',
     addEntry: '추가/수정',
@@ -321,11 +289,9 @@ const T = {
     loginWindowTitle: 'Hogwarts Discord Verification Login',
     loginDesc: 'Verify your Discord server membership to access all guild features.',
     serverVerify: 'Required Discord Server',
-    serverVerified: 'Server Membership Verified',
-    loginAsAdmin: 'Login as Discord Admin (Dumbledore)',
-    loginAsMember: 'Login as Guild Member',
+    serverVerified: 'Verification Required',
     loginBtn: 'Log in with Discord',
-    ignPlaceholder: 'In-Game Name (e.g. NUBCHI)',
+    ignPlaceholder: 'In-Game Name (e.g. Shelti)',
     levelLabel: 'Level',
     jobLabel: 'Job',
     editProfile: 'Profile',
@@ -362,7 +328,6 @@ const T = {
     drawBtn: 'DRAW!',
     officialDrawBtn: 'Run Official Draw (Admin)',
     drawing: 'Drawing...',
-    drawWinners: 'Draw Winner(s)',
     setAsLastWinner: 'Save as Last Winner',
     adminDrawPanel: 'Weekly Galleons & Draw Roster',
     addEntry: 'Add/Update',
@@ -420,43 +385,12 @@ const JOBS = [
   'Spearman', 'Fighter', 'Page', 'Hunter', 'Crossbowman', 'Beginner'
 ];
 
-// Exact 5-Tier Hierarchy: 덤블도어 -> 스네이프 -> 해그리드 -> 머글 -> 도비
 const RANKS = [
-  {
-    id: 'dumbledore', kr: '덤블도어', en: 'Dumbledore',
-    roleKr: '길드 마스터', roleEn: 'Guild Master',
-    badge: 'bg-[#F2B705] text-[#0B1626]',
-    descKr: '호그와트를 이끄는 위대한 교장', descEn: 'Headmaster leading Hogwarts',
-    mascot: 'mushroom'
-  },
-  {
-    id: 'snape', kr: '스네이프', en: 'Snape',
-    roleKr: '부길드 마스터', roleEn: 'Vice Master',
-    badge: 'bg-[#5CB85C] text-[#0B1626]',
-    descKr: '길드 운영과 규율을 총괄하는 수석 교수', descEn: 'Senior Professor overseeing guild ops',
-    mascot: 'owl'
-  },
-  {
-    id: 'hagrid', kr: '해그리드', en: 'Hagrid',
-    roleKr: '핵심 임원', roleEn: 'Core Officer',
-    badge: 'bg-[#F2992E] text-[#0B1626]',
-    descKr: '신입생을 챙기고 사냥·파퀘를 이끄는 든든한 열쇠지기', descEn: 'Keeper of Keys guiding hunts & recruits',
-    mascot: 'slime'
-  },
-  {
-    id: 'muggle', kr: '머글', en: 'Muggle',
-    roleKr: '일반 길드원', roleEn: 'Regular Member',
-    badge: 'bg-[#3B9AE1] text-white',
-    descKr: '호그와트에서 자유롭게 글클메를 즐기는 정식 길드원', descEn: 'Regular members enjoying Classic Maple',
-    mascot: 'pig'
-  },
-  {
-    id: 'dobby', kr: '도비', en: 'Dobby',
-    roleKr: '신입 길드원', roleEn: 'New Recruit',
-    badge: 'bg-[#A78BFA] text-[#0B1626]',
-    descKr: '양말을 기다리는 귀여운 신입 마법사', descEn: 'New recruits waiting for a sock',
-    mascot: 'snail'
-  },
+  { id: 'dumbledore', kr: '덤블도어', en: 'Dumbledore', roleKr: '길드 마스터', roleEn: 'Guild Master', badge: 'bg-[#F2B705] text-[#0B1626]', descKr: '호그와트를 이끄는 위대한 교장', descEn: 'Headmaster leading Hogwarts', mascot: 'mushroom' },
+  { id: 'snape', kr: '스네이프', en: 'Snape', roleKr: '부길드 마스터', roleEn: 'Vice Master', badge: 'bg-[#5CB85C] text-[#0B1626]', descKr: '길드 운영과 규율을 총괄하는 수석 교수', descEn: 'Senior Professor overseeing guild ops', mascot: 'owl' },
+  { id: 'hagrid', kr: '해그리드', en: 'Hagrid', roleKr: '핵심 임원', roleEn: 'Core Officer', badge: 'bg-[#F2992E] text-[#0B1626]', descKr: '신입생을 챙기고 사냥·파퀘를 이끄는 든든한 열쇠지기', descEn: 'Keeper of Keys guiding hunts & recruits', mascot: 'slime' },
+  { id: 'muggle', kr: '머글', en: 'Muggle', roleKr: '일반 길드원', roleEn: 'Regular Member', badge: 'bg-[#3B9AE1] text-white', descKr: '호그와트에서 자유롭게 글클메를 즐기는 정식 길드원', descEn: 'Regular members enjoying Classic Maple', mascot: 'pig' },
+  { id: 'dobby', kr: '도비', en: 'Dobby', roleKr: '신입 길드원', roleEn: 'New Recruit', badge: 'bg-[#A78BFA] text-[#0B1626]', descKr: '양말을 기다리는 귀여운 신입 마법사', descEn: 'New recruits waiting for a sock', mascot: 'snail' },
 ];
 
 // ============================================================================
@@ -491,66 +425,6 @@ function getNextMonday9AMKST() {
   const s = Math.floor((diffMs % 60000) / 1000);
   return `${d}d ${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
 }
-
-// ============================================================================
-// SEED DATA
-// ============================================================================
-const CURRENT_WEEK_INIT = getCurrentKSTWeekKey();
-
-const SEED_SETTINGS = {
-  maxMembers: 60,
-  lastWeekWinner: 'NUBCHI',
-  prizeQty: 1,
-  dripResetEpoch: 1,
-  webhooks: { drops: '', drip: '', guides: '', market: '' }
-};
-
-const SEED_MEMBERS = [
-  { id: 'm1', ign: 'NUBCHI', level: 68, job: 'Cleric', rank: 'dumbledore', galleons: 8, dropClaimed: true, guidesCount: 2, isAdmin: true },
-  { id: 'm2', ign: 'Hermione', level: 64, job: 'Wizard (I/L)', rank: 'snape', galleons: 6, dropClaimed: true, guidesCount: 3, isAdmin: false },
-  { id: 'm3', ign: 'Sirius', level: 62, job: 'Assassin', rank: 'hagrid', galleons: 5, dropClaimed: false, guidesCount: 1, isAdmin: false },
-  { id: 'm4', ign: 'Garam', level: 55, job: 'Spearman', rank: 'hagrid', galleons: 4, dropClaimed: true, guidesCount: 1, isAdmin: false },
-  { id: 'm5', ign: 'Sora', level: 48, job: 'Hunter', rank: 'muggle', galleons: 2, dropClaimed: false, guidesCount: 0, isAdmin: false },
-  { id: 'm6', ign: 'DobbyFree', level: 31, job: 'Bandit', rank: 'dobby', galleons: 1, dropClaimed: false, guidesCount: 0, isAdmin: false },
-];
-
-const SEED_NOTICES = [
-  { id: 'n1', titleKr: '🪄 Hogwarts 길드 포털 오픈!', titleEn: '🪄 Hogwarts Guild Portal Launch!', bodyKr: '복잡한 규칙 없이 편하게 즐기는 자유 길드 호그와트입니다. 매주 월요일 09:00(KST) 갈레온과 코디 추천이 자동 초기화되며, 미스터리 크레이트박스 드로우가 진행됩니다!', bodyEn: 'Welcome to Hogwarts! Weekly Galleons & Drip votes reset every Monday 09:00 KST with our Mystery Crate Box draw.', date: '2026-12-14' },
-  { id: 'n2', titleKr: '🗝️ 커닝 파퀘(KPQ) & 포가튼할로우(FHPQ) 상시 모집', titleEn: '🗝️ KPQ & FHPQ Party Recruitment', bodyKr: '디스코드 #파퀘모집-jpq 채널과 음성채널 커파포파1~2를 자유롭게 이용해 주세요.', bodyEn: 'Use #파퀘모집-jpq and voice channels jpq1~2 anytime to form parties!', date: '2026-12-13' },
-];
-
-const SEED_RULES = [
-  { id: 'r1', titleKr: '🚫 분쟁 및 어그로 금지', titleEn: '🚫 No Drama or Toxicity', bodyKr: '이유 없는 시비, 욕설, 정치/성별/종교 갈라치기 금지. 문제 발생 시 덤블도어(길마)에게 DM 주세요.', bodyEn: 'No harassment, hate speech, or drama. DM Dumbledore (GM) privately if an issue arises.' },
-  { id: 'r2', titleKr: '🚫 과도한 직업 갈라치기 금지', titleEn: '🚫 No Excessive Class Bashing', bodyKr: '가벼운 농담은 좋지만 특정 직업을 진지하게 비하하거나 파티에서 배척하지 마세요.', bodyEn: 'Light banter is fine, but do not seriously mock or exclude anyone based on class.' },
-  { id: 'r3', titleKr: '🚫 스틸(KS) 및 비매너 금지', titleEn: '🚫 No KS, Scamming, or Griefing', bodyKr: '길드 이름에 먹칠하는 스틸·사기·먹튀는 즉시 아즈카반행(제명)입니다.', bodyEn: 'KS, scamming, or griefing results in an immediate ban (straight to Azkaban!).' },
-  { id: 'r4', titleKr: '🚫 과도한 구걸 금지', titleEn: '🚫 No Excessive Begging', bodyKr: '가벼운 장난(Spare a few Galleons?)은 유쾌하게 넘기지만 지속적인 구걸은 지양해 주세요.', bodyEn: 'Joking around is cool, but please do not spam requests for mesos or items.' },
-];
-
-const SEED_EVENTS = [
-  { id: 'e1', titleKr: '🎁 매주 미스터리 크레이트박스 드로우', titleEn: '🎁 Weekly Mystery Crate Box Draw', statusKr: '진행 중', statusEn: 'Active', descKr: '갈레온을 모아 당첨 확률을 높이세요! 매주 월요일 오전 9시 초기화.', descEn: 'Collect Galleons to boost your odds! Resets every Monday 09:00 KST.' },
-  { id: 'e2', titleKr: '🧥 말킨부인 주간 베스트 드레서', titleEn: "🧥 Madam Malkin's Weekly Best Dresser", statusKr: '진행 중', statusEn: 'Active', descKr: '매주 월요일 09시 추천수 초기화! 이번 주 최다 추천 코디 +1 갈레온 지급!', descEn: 'Votes reset every Mon 09:00 KST! Weekly #1 earns +1 Galleon!' },
-];
-
-const SEED_DROPS = [
-  { id: 'd1', author: 'Sirius', location: '죽은 나무의 숲 3 (Dead Mine)', comment: '좀비 잡다가 장공 60% 먹었습니다 ㅋㅋㅋ 오늘 치킨 각!', image: '', date: '2026-12-14' },
-  { id: 'd2', author: 'NUBCHI', location: '커닝시티 파퀘 보너스', comment: '전신 민첩 10% 득템! 호그와트 기운 미쳤다 🍁', image: '', date: '2026-12-13' },
-];
-
-const SEED_DRIPS = [
-  { id: 'dr1', author: 'Hermione', caption: '그리핀도르 목도리 + 마법사 모자 근본 코디 ✨', image: '', weeklyVotes: { [CURRENT_WEEK_INIT]: ['NUBCHI', 'Sirius', 'Garam'] }, allTimeVotes: 12, date: '2026-12-14' },
-  { id: 'dr2', author: 'Sora', caption: '단풍잎 컨셉 가을 헌터 룩 🍁', image: '', weeklyVotes: { [CURRENT_WEEK_INIT]: ['NUBCHI'] }, allTimeVotes: 5, date: '2026-12-13' },
-];
-
-const SEED_GUIDES = [
-  { id: 'g1', author: 'Hermione', category: 'training', title: 'Lv.30~50 마법사/클레릭 꿀 사냥터 정리', content: '30~35 개미굴 / 35~45 루디브리엄 테라스홀 / 45~50 죽숲 심알바 및 파티사냥 추천합니다. 물약값 아끼려면 클레릭은 힐 사냥이 최고!', date: '2026-12-14' },
-  { id: 'g2', author: 'NUBCHI', category: 'meso', title: '초반 5만 메소 쉽게 모으고 길드 도네이션하기', content: '헤네시스 사냥터 전리품 + 커닝 파퀘 보상 주문서 판매하면 금방 모입니다. 자유시장 시세 꼭 확인하세요!', date: '2026-12-13' },
-];
-
-const SEED_MARKET = [
-  { id: 'mk1', type: 'sell', item: '장갑 공격력 주문서 60% (GFA 60%)', price: '4,500,000', desc: '길드원 할인가! 귓말 주세요', seller: 'Sirius', status: 'available', date: '2026-12-14' },
-  { id: 'mk2', type: 'share', item: 'Lv.35 법사 완드 (정옵)', price: '0', desc: '도비 신입 마법사분 무료 나눔합니다 🧦', seller: 'Hermione', status: 'available', date: '2026-12-14' },
-  { id: 'mk3', type: 'buy', item: '뇌전 수리검 (Ilbi)', price: '8,000,000', desc: '1통 구합니다! DM 부탁드려요', seller: 'Garam', status: 'available', date: '2026-12-13' },
-];
 
 function normalizeRankId(rankId) {
   if (rankId === 'professor') return 'snape';
@@ -608,18 +482,28 @@ async function sendDiscordWebhook(url, title, description, colorHex = 0xf2992e) 
   }
 }
 
+const DEFAULT_SETTINGS = {
+  maxMembers: 60,
+  lastWeekWinner: '',
+  prizeQty: 1,
+  dripResetEpoch: 1,
+  webhooks: { drops: '', drip: '', guides: '', market: '' }
+};
+
 // ============================================================================
-// MAIN APPLICATION
+// MAIN APPLICATION (100% SUPABASE REALTIME DB + DISCORD OAUTH2)
 // ============================================================================
 export default function App() {
   const [lang, setLang] = useState('kr');
   const t = T[lang];
 
-  const [fbUser, setFbUser] = useState(null);
   const [session, setSession] = useState(null);
-  const [loginIgn, setLoginIgn] = useState('NUBCHI');
-  const [loginLevel, setLoginLevel] = useState(68);
-  const [loginJob, setLoginJob] = useState('Cleric');
+  const [authChecking, setAuthChecking] = useState(true);
+  const [authError, setAuthError] = useState('');
+
+  const [loginIgn, setLoginIgn] = useState(() => localStorage.getItem('hogwarts_ign') || '');
+  const [loginLevel, setLoginLevel] = useState(() => Number(localStorage.getItem('hogwarts_level')) || 50);
+  const [loginJob, setLoginJob] = useState(() => localStorage.getItem('hogwarts_job') || 'Cleric');
 
   const [activeTab, setActiveTab] = useState('play');
   const [playSubTab, setPlaySubTab] = useState('draw');
@@ -629,16 +513,17 @@ export default function App() {
   const [countdown, setCountdown] = useState(getNextMonday9AMKST());
   const [currentWeekKey, setCurrentWeekKey] = useState(getCurrentKSTWeekKey());
 
-  const [settings, setSettings] = useState(SEED_SETTINGS);
-  const [members, setMembers] = useState(SEED_MEMBERS);
-  const [notices, setNotices] = useState(SEED_NOTICES);
-  const [rules, setRules] = useState(SEED_RULES);
-  const [events, setEvents] = useState(SEED_EVENTS);
-  const [drops, setDrops] = useState(SEED_DROPS);
-  const [drips, setDrips] = useState(SEED_DRIPS);
-  const [guides, setGuides] = useState(SEED_GUIDES);
+  // REAL SUPABASE DATA (NO FAKE SEED MEMBERS!)
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [members, setMembers] = useState([]);
+  const [notices, setNotices] = useState([]);
+  const [rules, setRules] = useState([]);
+  const [events, setEvents] = useState([]);
+  const [drops, setDrops] = useState([]);
+  const [drips, setDrips] = useState([]);
+  const [guides, setGuides] = useState([]);
   const [donations, setDonations] = useState([]);
-  const [market, setMarket] = useState(SEED_MARKET);
+  const [market, setMarket] = useState([]);
 
   const showToast = (msg) => {
     setToast(msg);
@@ -653,74 +538,180 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // 1. Firebase Auth (RULE 3)
-  useEffect(() => {
-    const initAuth = async () => {
-      try {
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
-        }
-      } catch (e) {
-        console.error('Auth error:', e);
+  // Load all guild data from Supabase
+  const loadAllData = async () => {
+    try {
+      const [
+        stRes, memRes, notRes, rulRes, evRes,
+        drpRes, drRes, gdRes, donRes, mkRes
+      ] = await Promise.all([
+        supabase.from('settings').select('*').eq('id', 'main').single(),
+        supabase.from('members').select('*').order('galleons', { ascending: false }),
+        supabase.from('notices').select('*').order('date', { ascending: false }),
+        supabase.from('rules').select('*'),
+        supabase.from('events').select('*'),
+        supabase.from('drops').select('*').order('created_at', { ascending: false }),
+        supabase.from('drips').select('*').order('created_at', { ascending: false }),
+        supabase.from('guides').select('*').order('created_at', { ascending: false }),
+        supabase.from('donations').select('*').order('created_at', { ascending: false }),
+        supabase.from('market').select('*').order('created_at', { ascending: false }),
+      ]);
+
+      if (stRes.data) {
+        setSettings({
+          maxMembers: stRes.data.max_members ?? 60,
+          lastWeekWinner: stRes.data.last_week_winner ?? '',
+          prizeQty: stRes.data.prize_qty ?? 1,
+          dripResetEpoch: stRes.data.drip_reset_epoch ?? 1,
+          webhooks: stRes.data.webhooks || { drops: '', drip: '', guides: '', market: '' }
+        });
       }
-    };
-    initAuth();
-    return onAuthStateChanged(auth, (u) => setFbUser(u));
+      if (memRes.data) {
+        setMembers(memRes.data.map(m => ({
+          id: m.id, ign: m.ign, level: m.level, job: m.job,
+          rank: normalizeRankId(m.rank), galleons: m.galleons || 0,
+          dropClaimed: Boolean(m.drop_claimed), guidesCount: m.guides_count || 0,
+          isAdmin: Boolean(m.is_admin)
+        })));
+      }
+      if (notRes.data) {
+        setNotices(notRes.data.map(n => ({
+          id: n.id, titleKr: n.title_kr, titleEn: n.title_en,
+          bodyKr: n.body_kr, bodyEn: n.body_en, date: n.date
+        })));
+      }
+      if (rulRes.data) {
+        setRules(rulRes.data.map(r => ({
+          id: r.id, titleKr: r.title_kr, titleEn: r.title_en,
+          bodyKr: r.body_kr, bodyEn: r.body_en
+        })));
+      }
+      if (evRes.data) {
+        setEvents(evRes.data.map(e => ({
+          id: e.id, titleKr: e.title_kr, titleEn: e.title_en,
+          statusKr: e.status_kr, statusEn: e.status_en,
+          descKr: e.desc_kr, descEn: e.desc_en
+        })));
+      }
+      if (drpRes.data) setDrops(drpRes.data);
+      if (drRes.data) {
+        setDrips(drRes.data.map(d => ({
+          id: d.id, author: d.author, caption: d.caption, image: d.image,
+          weeklyVotes: d.weekly_votes || {}, allTimeVotes: d.all_time_votes || 0, date: d.date
+        })));
+      }
+      if (gdRes.data) setGuides(gdRes.data);
+      if (donRes.data) setDonations(donRes.data);
+      if (mkRes.data) {
+        setMarket(mkRes.data.map(mk => ({
+          id: mk.id, type: mk.type, item: mk.item, price: mk.price,
+          desc: mk.desc_text, seller: mk.seller, status: mk.status, date: mk.date
+        })));
+      }
+    } catch (e) {
+      console.error('Supabase load error:', e);
+    }
+  };
+
+  useEffect(() => {
+    loadAllData();
   }, []);
 
-  // 2. Firestore Listeners (RULES 1 & 2)
+  // Discord OAuth2 로그인 & 서버(1581650273330397186) 멤버 검증
   useEffect(() => {
-    if (!fbUser) return;
-    const base = (col) => collection(db, 'artifacts', appId, 'public', 'data', col);
-
-    const unsubSettings = onSnapshot(
-      doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'main'),
-      (snap) => {
-        if (snap.exists()) setSettings({ ...SEED_SETTINGS, ...snap.data() });
-        else setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'main'), SEED_SETTINGS).catch(() => {});
-      },
-      (err) => console.error(err)
-    );
-
-    const sub = (colName, setter, seedData, transform) => onSnapshot(
-      base(colName),
-      (snap) => {
-        if (!snap.empty) {
-          const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-          setter(transform ? list.map(transform) : list);
-        } else if (seedData?.length) {
-          seedData.forEach(item => {
-            const { id, ...rest } = item;
-            setDoc(doc(db, 'artifacts', appId, 'public', 'data', colName, id), rest).catch(() => {});
+    const syncDiscordSession = async (sbSession) => {
+      if (!sbSession) {
+        setAuthChecking(false);
+        return;
+      }
+      try {
+        if (sbSession.provider_token) {
+          const res = await fetch('https://discord.com/api/users/@me/guilds', {
+            headers: { Authorization: `Bearer ${sbSession.provider_token}` },
           });
+          if (res.ok) {
+            const guilds = await res.json();
+            const isMember = Array.isArray(guilds) && guilds.some((g) => g.id === DISCORD_SERVER_ID);
+            if (!isMember) {
+              setAuthError(
+                lang === 'kr'
+                  ? `호그와트 디스코드 서버(${DISCORD_SERVER_ID}) 가입자만 입장할 수 있습니다!`
+                  : `You must be a member of the Hogwarts Discord server (${DISCORD_SERVER_ID}).`
+              );
+              await supabase.auth.signOut();
+              setSession(null);
+              setAuthChecking(false);
+              return;
+            }
+          }
         }
-      },
-      (err) => console.error(err)
-    );
 
-    const unsubs = [
-      unsubSettings,
-      sub('members', setMembers, SEED_MEMBERS, (m) => ({ ...m, rank: normalizeRankId(m.rank) })),
-      sub('notices', setNotices, SEED_NOTICES, (n) => (
-        n.id === 'n1' && n.titleKr?.includes('밝은 햇살')
-          ? { ...n, titleKr: '🪄 Hogwarts 길드 포털 오픈!', titleEn: '🪄 Hogwarts Guild Portal Launch!' }
-          : n
-      )),
-      sub('rules', setRules, SEED_RULES),
-      sub('events', setEvents, SEED_EVENTS),
-      sub('drops', setDrops, SEED_DROPS),
-      sub('drips', setDrips, SEED_DRIPS),
-      sub('guides', setGuides, SEED_GUIDES),
-      sub('donations', setDonations, []),
-      sub('market', setMarket, SEED_MARKET),
-    ];
-    return () => unsubs.forEach(u => u && u());
-  }, [fbUser]);
+        const meta = sbSession.user?.user_metadata || {};
+        const discordName = meta.full_name || meta.name || meta.user_name || 'Wizard';
+        const savedIgn = (localStorage.getItem('hogwarts_ign') || discordName).trim();
+        const savedLevel = Number(localStorage.getItem('hogwarts_level')) || 30;
+        const savedJob = localStorage.getItem('hogwarts_job') || 'Cleric';
+
+        // Supabase members 테이블에 본인 캐릭터가 없으면 자동 등록
+        let { data: existing } = await supabase
+          .from('members')
+          .select('*')
+          .ilike('ign', savedIgn)
+          .maybeSingle();
+
+        const shouldBeAdmin = ADMIN_IGNS.includes(savedIgn.toLowerCase()) || Boolean(existing?.is_admin);
+
+        if (!existing) {
+          const { data: inserted } = await supabase
+            .from('members')
+            .insert({
+              ign: savedIgn,
+              level: savedLevel,
+              job: savedJob,
+              rank: shouldBeAdmin ? 'dumbledore' : 'dobby',
+              galleons: 0,
+              drop_claimed: false,
+              guides_count: 0,
+              is_admin: shouldBeAdmin,
+            })
+            .select()
+            .single();
+          existing = inserted;
+          await loadAllData();
+        }
+
+        setAuthError('');
+        setSession({
+          ign: existing ? existing.ign : savedIgn,
+          level: existing ? existing.level : savedLevel,
+          job: existing ? existing.job : savedJob,
+          isAdmin: shouldBeAdmin,
+          discordUser: discordName,
+        });
+      } catch (err) {
+        console.error('Discord verify error:', err);
+      } finally {
+        setAuthChecking(false);
+      }
+    };
+
+    supabase.auth.getSession().then(({ data: { session: sbSession } }) => {
+      syncDiscordSession(sbSession);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, sbSession) => {
+      if (sbSession) syncDiscordSession(sbSession);
+      else {
+        setSession(null);
+        setAuthChecking(false);
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, [lang]);
 
   const avgLevel = useMemo(() => {
-    if (!members.length) return 0;
+    if (!members.length) return '0.0';
     return (members.reduce((a, m) => a + (Number(m.level) || 0), 0) / members.length).toFixed(1);
   }, [members]);
 
@@ -744,36 +735,47 @@ export default function App() {
   const updateSettings = async (patch) => {
     const next = { ...settings, ...patch };
     setSettings(next);
-    if (fbUser) {
-      await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'main'), next);
-    }
+    await supabase.from('settings').upsert({
+      id: 'main',
+      max_members: next.maxMembers,
+      last_week_winner: next.lastWeekWinner,
+      prize_qty: next.prizeQty,
+      drip_reset_epoch: next.dripResetEpoch,
+      webhooks: next.webhooks,
+    });
   };
 
-  const handleDiscordLogin = async (asAdmin) => {
-    const cleanIgn = (loginIgn || (asAdmin ? 'NUBCHI' : 'Wizard')).trim();
-    const existing = members.find(m => m.ign.toLowerCase() === cleanIgn.toLowerCase());
-    if (!existing && fbUser) {
-      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'members'), {
-        ign: cleanIgn, level: Number(loginLevel) || 30, job: loginJob,
-        rank: asAdmin ? 'dumbledore' : 'dobby', galleons: 1,
-        dropClaimed: false, guidesCount: 0, isAdmin: asAdmin
-      });
-    }
-    setSession({
-      ign: cleanIgn,
-      level: existing ? existing.level : Number(loginLevel) || 30,
-      job: existing ? existing.job : loginJob,
-      isAdmin: asAdmin
+  const handleRealDiscordLogin = async () => {
+    setAuthError('');
+    if (loginIgn.trim()) localStorage.setItem('hogwarts_ign', loginIgn.trim());
+    localStorage.setItem('hogwarts_level', String(Number(loginLevel) || 30));
+    localStorage.setItem('hogwarts_job', loginJob);
+
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'discord',
+      options: {
+        redirectTo: window.location.origin,
+        scopes: 'identify guilds',
+      },
     });
-    showToast(lang === 'kr' ? `환영합니다, ${cleanIgn} 마법사님! 🪄` : `Welcome to Hogwarts, ${cleanIgn}! 🪄`);
+    if (error) setAuthError(error.message);
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    setSession(null);
   };
 
   const handleSaveProfile = async (newIgn, newLevel, newJob) => {
     if (!session) return;
-    if (currentMember && fbUser) {
-      await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'members', currentMember.id), {
+    localStorage.setItem('hogwarts_ign', newIgn);
+    localStorage.setItem('hogwarts_level', String(Number(newLevel)));
+    localStorage.setItem('hogwarts_job', newJob);
+    if (currentMember) {
+      await supabase.from('members').update({
         ign: newIgn, level: Number(newLevel), job: newJob
-      });
+      }).eq('id', currentMember.id);
+      await loadAllData();
     }
     setSession({ ...session, ign: newIgn, level: Number(newLevel), job: newJob });
     setShowProfileModal(false);
@@ -781,13 +783,10 @@ export default function App() {
   };
 
   const handleResetWeek = async () => {
-    if (!session?.isAdmin || !fbUser) return;
-    for (const m of members) {
-      await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'members', m.id), {
-        galleons: 0, dropClaimed: false, guidesCount: 0
-      });
-    }
+    if (!session?.isAdmin) return;
+    await supabase.from('members').update({ galleons: 0, drop_claimed: false, guides_count: 0 }).neq('ign', '');
     await updateSettings({ dripResetEpoch: (settings.dripResetEpoch || 1) + 1 });
+    await loadAllData();
     showToast(lang === 'kr' ? '이번 주 갈레온 & 코디 추천이 초기화되었습니다!' : 'Weekly Galleons & Drip votes reset!');
   };
 
@@ -814,27 +813,15 @@ export default function App() {
   `;
 
   // ============================================================================
-  // CLASSIC MAPLESTORY LOGIN GATE
+  // LOGIN GATE (REAL DISCORD OAUTH2)
   // ============================================================================
   if (!session) {
     return (
       <div className="min-h-screen maple-grid-bg text-[#E8F1FC] flex flex-col items-center justify-center p-4">
         <style>{globalRetroCSS}</style>
-
-        {/* Top Right Classic [EN | 한국어] Toggle */}
         <div className="fixed top-4 right-4 z-20 flex border-2 border-[#08111F] shadow-[2px_2px_0px_rgba(0,0,0,0.5)]">
-          <button
-            onClick={() => setLang('en')}
-            className={`px-3 py-1 text-xs font-extrabold cursor-pointer ${lang === 'en' ? 'bg-[#F2992E] text-white' : 'bg-[#2B64A3] text-[#CFE2F7] hover:brightness-110'}`}
-          >
-            EN
-          </button>
-          <button
-            onClick={() => setLang('kr')}
-            className={`px-3 py-1 text-xs font-extrabold border-l-2 border-[#08111F] cursor-pointer ${lang === 'kr' ? 'bg-[#F2992E] text-white' : 'bg-[#2B64A3] text-[#CFE2F7] hover:brightness-110'}`}
-          >
-            한국어
-          </button>
+          <button onClick={() => setLang('en')} className={`px-3 py-1 text-xs font-extrabold cursor-pointer ${lang === 'en' ? 'bg-[#F2992E] text-white' : 'bg-[#2B64A3] text-[#CFE2F7] hover:brightness-110'}`}>EN</button>
+          <button onClick={() => setLang('kr')} className={`px-3 py-1 text-xs font-extrabold border-l-2 border-[#08111F] cursor-pointer ${lang === 'kr' ? 'bg-[#F2992E] text-white' : 'bg-[#2B64A3] text-[#CFE2F7] hover:brightness-110'}`}>한국어</button>
         </div>
 
         <div className="w-full max-w-md">
@@ -846,21 +833,14 @@ export default function App() {
             </div>
 
             <div className="text-center mb-4">
-              <h1 className="text-2xl font-extrabold text-[#FFD54F] tracking-tight drop-shadow-[2px_2px_0px_#08111F]">
-                🪄 {t.guildName} 🍁
-              </h1>
+              <h1 className="text-2xl font-extrabold text-[#FFD54F] tracking-tight drop-shadow-[2px_2px_0px_#08111F]">🪄 {t.guildName} 🍁</h1>
               <p className="text-xs text-[#9BB8D9] mt-0.5">{t.loginDesc}</p>
             </div>
 
-            {/* Discord Server Verification Box */}
             <div className="bg-[#091220] border-2 border-[#2A4A73] p-3 mb-4">
               <div className="flex items-center justify-between text-xs mb-1.5">
-                <span className="text-[#FFD54F] font-bold flex items-center gap-1.5">
-                  <Shield className="w-3.5 h-3.5" /> {t.serverVerify}
-                </span>
-                <span className="px-2 py-0.5 bg-[#5CB85C] text-[#08111F] text-[10px] font-extrabold">
-                  ✓ {t.serverVerified}
-                </span>
+                <span className="text-[#FFD54F] font-bold flex items-center gap-1.5"><Shield className="w-3.5 h-3.5" /> {t.serverVerify}</span>
+                <span className="px-2 py-0.5 bg-[#3B9AE1] text-white text-[10px] font-extrabold">{t.serverVerified}</span>
               </div>
               <div className="font-mono text-xs text-[#CFE2F7] bg-[#112138] px-2.5 py-1.5 border border-[#2A4A73] flex items-center justify-between">
                 <span>Server ID: {DISCORD_SERVER_ID}</span>
@@ -868,48 +848,33 @@ export default function App() {
               </div>
             </div>
 
-            {/* Character Inputs */}
-            <div className="space-y-2.5 mb-5">
+            <div className="space-y-2.5 mb-4">
               <div>
                 <label className="block text-xs font-bold text-[#9BB8D9] mb-1">IGN (MapleStory Nickname)</label>
-                <input
-                  type="text"
-                  value={loginIgn}
-                  onChange={(e) => setLoginIgn(e.target.value)}
-                  placeholder={t.ignPlaceholder}
-                  className="w-full bg-[#091220] border-2 border-[#2A4A73] px-3 py-2 text-sm text-white focus:outline-none focus:border-[#F2992E]"
-                />
+                <input type="text" value={loginIgn} onChange={(e) => setLoginIgn(e.target.value)} placeholder={t.ignPlaceholder} className="w-full bg-[#091220] border-2 border-[#2A4A73] px-3 py-2 text-sm text-white focus:outline-none focus:border-[#F2992E]" />
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-xs font-bold text-[#9BB8D9] mb-1">{t.levelLabel}</label>
-                  <input
-                    type="number" min="1" max="200" value={loginLevel}
-                    onChange={(e) => setLoginLevel(e.target.value)}
-                    className="w-full bg-[#091220] border-2 border-[#2A4A73] px-3 py-2 text-sm text-white focus:outline-none focus:border-[#F2992E]"
-                  />
+                  <input type="number" min="1" max="200" value={loginLevel} onChange={(e) => setLoginLevel(e.target.value)} className="w-full bg-[#091220] border-2 border-[#2A4A73] px-3 py-2 text-sm text-white focus:outline-none focus:border-[#F2992E]" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-[#9BB8D9] mb-1">{t.jobLabel}</label>
-                  <select
-                    value={loginJob}
-                    onChange={(e) => setLoginJob(e.target.value)}
-                    className="w-full bg-[#091220] border-2 border-[#2A4A73] px-3 py-2 text-sm text-white focus:outline-none focus:border-[#F2992E]"
-                  >
+                  <select value={loginJob} onChange={(e) => setLoginJob(e.target.value)} className="w-full bg-[#091220] border-2 border-[#2A4A73] px-3 py-2 text-sm text-white focus:outline-none focus:border-[#F2992E]">
                     {JOBS.map(j => <option key={j} value={j}>{j}</option>)}
                   </select>
                 </div>
               </div>
             </div>
 
-            <div className="space-y-2">
-              <MapleButton variant="orange" onClick={() => handleDiscordLogin(true)} className="w-full py-2.5 text-sm flex items-center justify-center gap-2">
-                <Crown className="w-4 h-4" /> {t.loginAsAdmin}
-              </MapleButton>
-              <MapleButton variant="discord" onClick={() => handleDiscordLogin(false)} className="w-full py-2.5 text-sm flex items-center justify-center gap-2">
-                <Sparkles className="w-4 h-4" /> {t.loginAsMember}
-              </MapleButton>
-            </div>
+            {authError && (
+              <div className="mb-3 p-2.5 bg-[#3A1616] border-2 border-[#EF5350] text-[#FFCDD2] text-xs font-bold">⚠️ {authError}</div>
+            )}
+
+            <MapleButton variant="discord" disabled={authChecking} onClick={handleRealDiscordLogin} className="w-full py-2.5 text-sm flex items-center justify-center gap-2">
+              <Sparkles className="w-4 h-4" />
+              {authChecking ? (lang === 'kr' ? '디스코드 인증 확인 중...' : 'Checking Discord...') : t.loginBtn}
+            </MapleButton>
           </MapleWindow>
         </div>
       </div>
@@ -917,7 +882,7 @@ export default function App() {
   }
 
   // ============================================================================
-  // MAIN LOGGED-IN CLASSIC MAPLESTORY PORTAL
+  // MAIN LOGGED-IN PORTAL
   // ============================================================================
   const memberPct = Math.min(100, Math.round((members.length / (settings.maxMembers || 60)) * 100));
   const levelPct = Math.min(100, Math.round((Number(avgLevel) / TARGET_LEVEL) * 100));
@@ -929,7 +894,6 @@ export default function App() {
     <div className="min-h-screen maple-grid-bg text-[#E8F1FC] pb-14">
       <style>{globalRetroCSS}</style>
 
-      {/* Toast */}
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 bg-[#112138] border-2 border-[#F2992E] text-white px-4 py-2.5 shadow-[4px_4px_0px_rgba(0,0,0,0.65)] flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-[#5CB85C] shrink-0" />
@@ -937,67 +901,35 @@ export default function App() {
         </div>
       )}
 
-      {/* 1. TOP HEADER BAR (Classic Maple Blue #1A467A with crisp bevel) */}
       <header className="bg-[#1A467A] border-b-2 border-[#08111F] shadow-[inset_0_2px_0px_#3A7BD5]">
         <div className="max-w-6xl mx-auto px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-          {/* Left: Mushroom + [GL] Hogwarts + Classic World */}
           <div className="flex items-center gap-2.5">
             <WizardMushroomSVG className="w-10 h-10 shrink-0" />
             <div className="flex items-baseline gap-2">
-              <h1 className="text-lg sm:text-xl font-black text-white tracking-tight drop-shadow-[2px_2px_0px_#08111F]">
-                {t.guildName}
-              </h1>
-              <span className="text-xs sm:text-sm font-serif italic text-[#FFD54F] drop-shadow-[1px_1px_0px_#08111F]">
-                {t.classicSub}
-              </span>
+              <h1 className="text-lg sm:text-xl font-black text-white tracking-tight drop-shadow-[2px_2px_0px_#08111F]">{t.guildName}</h1>
+              <span className="text-xs sm:text-sm font-serif italic text-[#FFD54F] drop-shadow-[1px_1px_0px_#08111F]">{t.classicSub}</span>
             </div>
           </div>
 
-          {/* Right: [EN | 한국어] + Webhooks + Discord Auth Box */}
           <div className="flex items-center gap-2 flex-wrap">
-            {/* Square Bevelled [ EN | 한국어 ] */}
             <div className="flex border-2 border-[#08111F] shadow-[1px_1px_0px_rgba(0,0,0,0.45)]">
-              <button
-                onClick={() => setLang('en')}
-                className={`px-2.5 py-1 text-xs font-extrabold cursor-pointer ${lang === 'en' ? 'bg-[#F2992E] text-white' : 'bg-[#2B64A3] text-[#D7E6F7] hover:brightness-110'}`}
-              >
-                EN
-              </button>
-              <button
-                onClick={() => setLang('kr')}
-                className={`px-2.5 py-1 text-xs font-extrabold border-l-2 border-[#08111F] cursor-pointer ${lang === 'kr' ? 'bg-[#F2992E] text-white' : 'bg-[#2B64A3] text-[#D7E6F7] hover:brightness-110'}`}
-              >
-                한국어
-              </button>
+              <button onClick={() => setLang('en')} className={`px-2.5 py-1 text-xs font-extrabold cursor-pointer ${lang === 'en' ? 'bg-[#F2992E] text-white' : 'bg-[#2B64A3] text-[#D7E6F7] hover:brightness-110'}`}>EN</button>
+              <button onClick={() => setLang('kr')} className={`px-2.5 py-1 text-xs font-extrabold border-l-2 border-[#08111F] cursor-pointer ${lang === 'kr' ? 'bg-[#F2992E] text-white' : 'bg-[#2B64A3] text-[#D7E6F7] hover:brightness-110'}`}>한국어</button>
             </div>
 
             {session.isAdmin && (
               <MapleButton variant="blue" onClick={() => setShowWebhookModal(true)} className="px-2.5 py-1 text-xs flex items-center gap-1">
-                <Settings className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{t.webhookSettings}</span>
+                <Settings className="w-3.5 h-3.5" /><span className="hidden sm:inline">{t.webhookSettings}</span>
               </MapleButton>
             )}
 
-            {/* Logged-in Discord Bar */}
             <div className="flex items-center bg-[#5865F2] border-2 border-[#08111F] shadow-[inset_1px_1px_0px_#9BA3FF,2px_2px_0px_rgba(0,0,0,0.45)]">
-              <button
-                onClick={() => setShowProfileModal(true)}
-                className="px-2.5 py-1 text-xs font-extrabold text-white flex items-center gap-1.5 hover:bg-white/10 cursor-pointer"
-                title={t.editProfile}
-              >
-                <span className={`px-1.5 py-0.2 text-[10px] font-black ${myRankObj.badge}`}>
-                  {lang === 'kr' ? myRankObj.kr : myRankObj.en}
-                </span>
+              <button onClick={() => setShowProfileModal(true)} className="px-2.5 py-1 text-xs font-extrabold text-white flex items-center gap-1.5 hover:bg-white/10 cursor-pointer" title={t.editProfile}>
+                <span className={`px-1.5 py-0.2 text-[10px] font-black ${myRankObj.badge}`}>{lang === 'kr' ? myRankObj.kr : myRankObj.en}</span>
                 <span>{session.ign}</span>
-                <span className="hidden md:inline text-[#DCE1FF] font-semibold">
-                  (Lv.{currentMember ? currentMember.level : session.level} {currentMember ? currentMember.job : session.job})
-                </span>
+                <span className="hidden md:inline text-[#DCE1FF] font-semibold">(Lv.{currentMember ? currentMember.level : session.level} {currentMember ? currentMember.job : session.job})</span>
               </button>
-              <button
-                onClick={() => setSession(null)}
-                className="px-2 py-1 border-l-2 border-[#08111F] bg-[#4752C4] hover:bg-[#D93832] text-white cursor-pointer"
-                title={t.logout}
-              >
+              <button onClick={handleLogout} className="px-2 py-1 border-l-2 border-[#08111F] bg-[#4752C4] hover:bg-[#D93832] text-white cursor-pointer" title={t.logout}>
                 <LogOut className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -1005,64 +937,30 @@ export default function App() {
         </div>
       </header>
 
-      {/* 2. CLASSIC MAPLESTORY HP / EXP / GALLEON / MP STATUS BAR (#090E1A) */}
       <section className="bg-[#090E1A] border-b-2 border-[#000000]">
         <div className="max-w-6xl mx-auto px-3 sm:px-4 py-2">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            {/* MEMBERS (Red HP Bar #E0443E) */}
             <div className="flex items-center gap-2">
-              <span className="px-1.5 py-0.5 bg-[#E0443E] text-white text-[10px] font-black tracking-wider border border-black shrink-0">
-                MEMBERS
-              </span>
-              <div className="flex-1 h-3.5 bg-[#1B2436] border border-[#475569] p-[1px]">
-                <div className="h-full bg-gradient-to-b from-[#FF6B66] to-[#C62828]" style={{ width: `${memberPct}%` }} />
-              </div>
-              <span className="text-xs font-mono font-extrabold text-white shrink-0">
-                {members.length}/{settings.maxMembers}
-              </span>
+              <span className="px-1.5 py-0.5 bg-[#E0443E] text-white text-[10px] font-black tracking-wider border border-black shrink-0">MEMBERS</span>
+              <div className="flex-1 h-3.5 bg-[#1B2436] border border-[#475569] p-[1px]"><div className="h-full bg-gradient-to-b from-[#FF6B66] to-[#C62828]" style={{ width: `${memberPct}%` }} /></div>
+              <span className="text-xs font-mono font-extrabold text-white shrink-0">{members.length}/{settings.maxMembers}</span>
             </div>
-
-            {/* AVG LV (Yellow/Gold EXP Bar #F2B705) */}
             <div className="flex items-center gap-2">
-              <span className="px-1.5 py-0.5 bg-[#F2B705] text-[#08111F] text-[10px] font-black tracking-wider border border-black shrink-0">
-                AVG LV
-              </span>
-              <div className="flex-1 h-3.5 bg-[#1B2436] border border-[#475569] p-[1px]">
-                <div className="h-full bg-gradient-to-b from-[#FFE066] to-[#D99B00]" style={{ width: `${levelPct}%` }} />
-              </div>
-              <span className="text-xs font-mono font-extrabold text-[#FFE066] shrink-0">
-                Lv.{avgLevel}/{TARGET_LEVEL}
-              </span>
+              <span className="px-1.5 py-0.5 bg-[#F2B705] text-[#08111F] text-[10px] font-black tracking-wider border border-black shrink-0">AVG LV</span>
+              <div className="flex-1 h-3.5 bg-[#1B2436] border border-[#475569] p-[1px]"><div className="h-full bg-gradient-to-b from-[#FFE066] to-[#D99B00]" style={{ width: `${levelPct}%` }} /></div>
+              <span className="text-xs font-mono font-extrabold text-[#FFE066] shrink-0">Lv.{avgLevel}/{TARGET_LEVEL}</span>
             </div>
-
-            {/* GALLEONS (Green Bar #5CB85C) */}
             <div className="flex items-center gap-2">
-              <span className="px-1.5 py-0.5 bg-[#5CB85C] text-[#08111F] text-[10px] font-black tracking-wider border border-black shrink-0">
-                GALLEONS
-              </span>
-              <div className="flex-1 h-3.5 bg-[#1B2436] border border-[#475569] p-[1px]">
-                <div className="h-full bg-gradient-to-b from-[#8CE08C] to-[#3D8B3D]" style={{ width: `${galleonPct}%` }} />
-              </div>
-              <span className="text-xs font-mono font-extrabold text-[#8CE08C] shrink-0">
-                🪙{myGal}/{totalWeeklyGalleons}
-              </span>
+              <span className="px-1.5 py-0.5 bg-[#5CB85C] text-[#08111F] text-[10px] font-black tracking-wider border border-black shrink-0">GALLEONS</span>
+              <div className="flex-1 h-3.5 bg-[#1B2436] border border-[#475569] p-[1px]"><div className="h-full bg-gradient-to-b from-[#8CE08C] to-[#3D8B3D]" style={{ width: `${galleonPct}%` }} /></div>
+              <span className="text-xs font-mono font-extrabold text-[#8CE08C] shrink-0">🪙{myGal}/{totalWeeklyGalleons}</span>
             </div>
-
-            {/* NEXT DRAW (Blue MP Bar #3B9AE1) */}
             <div className="flex items-center gap-2">
-              <span className="px-1.5 py-0.5 bg-[#3B9AE1] text-white text-[10px] font-black tracking-wider border border-black shrink-0">
-                NEXT DRAW
-              </span>
-              <div className="flex-1 h-3.5 bg-[#1B2436] border border-[#475569] p-[1px]">
-                <div className="h-full bg-gradient-to-b from-[#74C0FC] to-[#1E6FB8] w-full" />
-              </div>
-              <span className="text-[11px] font-mono font-extrabold text-[#74C0FC] shrink-0">
-                Mon·월 09:00
-              </span>
+              <span className="px-1.5 py-0.5 bg-[#3B9AE1] text-white text-[10px] font-black tracking-wider border border-black shrink-0">NEXT DRAW</span>
+              <div className="flex-1 h-3.5 bg-[#1B2436] border border-[#475569] p-[1px]"><div className="h-full bg-gradient-to-b from-[#74C0FC] to-[#1E6FB8] w-full" /></div>
+              <span className="text-[11px] font-mono font-extrabold text-[#74C0FC] shrink-0">Mon·월 09:00</span>
             </div>
           </div>
-
-          {/* Compact Character + Server Info Sub-strip */}
           <div className="mt-1.5 pt-1 border-t border-[#1E293B] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
             <span>
               Server ID: <strong className="text-[#CBD5E1] font-mono">{DISCORD_SERVER_ID}</strong> • {lang === 'kr' ? '내 캐릭터' : 'My Char'}:{' '}
@@ -1074,7 +972,6 @@ export default function App() {
         </div>
       </section>
 
-      {/* 3. CLASSIC FOLDER-STYLE MAIN NAVIGATION TABS (#E5ECF4 strip) */}
       <nav className="bg-[#E5ECF4] border-b-2 border-[#08111F] pt-2">
         <div className="max-w-6xl mx-auto px-3 sm:px-4 flex overflow-x-auto gap-1.5">
           {[
@@ -1086,24 +983,14 @@ export default function App() {
           ].map(tab => {
             const active = activeTab === tab.id;
             return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-4 py-2 text-xs sm:text-sm font-extrabold flex items-center gap-1.5 whitespace-nowrap border-t-2 border-l-2 border-r-2 border-[#08111F] cursor-pointer transition ${
-                  active
-                    ? 'bg-white text-[#0B1626] -mb-[2px] pb-[10px] z-10 shadow-[inset_0_2px_0px_#F2992E]'
-                    : 'bg-[#3B78B8] hover:bg-[#4989CC] text-white shadow-[inset_1px_1px_0px_#7BB0E8,inset_-1px_0px_0px_#1E4C80]'
-                }`}
-              >
-                <span>{tab.icon}</span>
-                <span>{tab.label}</span>
+              <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`px-4 py-2 text-xs sm:text-sm font-extrabold flex items-center gap-1.5 whitespace-nowrap border-t-2 border-l-2 border-r-2 border-[#08111F] cursor-pointer transition ${active ? 'bg-white text-[#0B1626] -mb-[2px] pb-[10px] z-10 shadow-[inset_0_2px_0px_#F2992E]' : 'bg-[#3B78B8] hover:bg-[#4989CC] text-white shadow-[inset_1px_1px_0px_#7BB0E8,inset_-1px_0px_0px_#1E4C80]'}`}>
+                <span>{tab.icon}</span><span>{tab.label}</span>
               </button>
             );
           })}
         </div>
       </nav>
 
-      {/* 4. SUB-TAB BAR (when Play & Event is active, crisp #F4F7FA strip) */}
       {activeTab === 'play' && (
         <div className="bg-[#F4F7FA] border-b-2 border-[#08111F]">
           <div className="max-w-6xl mx-auto px-3 sm:px-4 py-1.5 flex overflow-x-auto gap-1.5">
@@ -1116,15 +1003,7 @@ export default function App() {
             ].map(st => {
               const active = playSubTab === st.id;
               return (
-                <button
-                  key={st.id}
-                  onClick={() => setPlaySubTab(st.id)}
-                  className={`px-3 py-1 text-xs font-extrabold border-2 whitespace-nowrap cursor-pointer transition ${
-                    active
-                      ? 'bg-[#FFFCE0] border-[#D97706] text-[#7A4A00] shadow-[inset_1px_1px_0px_#FFFFFF]'
-                      : 'bg-white border-[#B8C7D9] text-[#334E68] hover:bg-[#E8F0F8]'
-                  }`}
-                >
+                <button key={st.id} onClick={() => setPlaySubTab(st.id)} className={`px-3 py-1 text-xs font-extrabold border-2 whitespace-nowrap cursor-pointer transition ${active ? 'bg-[#FFFCE0] border-[#D97706] text-[#7A4A00] shadow-[inset_1px_1px_0px_#FFFFFF]' : 'bg-white border-[#B8C7D9] text-[#334E68] hover:bg-[#E8F0F8]'}`}>
                   {st.label}
                 </button>
               );
@@ -1133,70 +1012,45 @@ export default function App() {
         </div>
       )}
 
-      {/* 5. CLASSIC SCROLLING / TICKER NOTICE BAR (#FFFCE0 pale yellow) */}
       <div className="bg-[#FFFCE0] border-b-2 border-[#08111F] overflow-hidden py-1.5">
         <div className="animate-ticker text-xs font-bold text-[#8A6D3B]">
-          <span className="px-6">{t.ticker}</span>
-          <span className="px-6">{t.ticker}</span>
+          <span className="px-6">{t.ticker}</span><span className="px-6">{t.ticker}</span>
         </div>
       </div>
 
-      {/* 6. MAIN WINDOW CONTENT AREA */}
       <main className="max-w-6xl mx-auto px-3 sm:px-4 mt-5">
-        {activeTab === 'home' && (
-          <HomeTab lang={lang} t={t} session={session} fbUser={fbUser} notices={notices} rules={rules} events={events} showToast={showToast} />
-        )}
-
+        {activeTab === 'home' && <HomeTab lang={lang} t={t} session={session} notices={notices} rules={rules} events={events} reload={loadAllData} showToast={showToast} />}
         {activeTab === 'play' && (
           <PlayEventTab
-            lang={lang} t={t} session={session} fbUser={fbUser}
-            subTab={playSubTab}
+            lang={lang} t={t} session={session} subTab={playSubTab}
             members={members} currentMember={currentMember}
             totalWeeklyGalleons={totalWeeklyGalleons} topCollector={topCollector}
             settings={settings} updateSettings={updateSettings}
             countdown={countdown} activeDripWeekKey={activeDripWeekKey}
             handleResetWeek={handleResetWeek}
             drops={drops} drips={drips} guides={guides} donations={donations}
-            onGoGuides={() => setActiveTab('guides')} showToast={showToast}
+            onGoGuides={() => setActiveTab('guides')} reload={loadAllData} showToast={showToast}
           />
         )}
-
-        {activeTab === 'ranks' && (
-          <RanksTab lang={lang} t={t} session={session} fbUser={fbUser} members={members} showToast={showToast} />
-        )}
-
-        {activeTab === 'guides' && (
-          <GuidesTab
-            lang={lang} t={t} session={session} fbUser={fbUser}
-            guides={guides} currentMember={currentMember}
-            webhookUrl={settings.webhooks?.guides} showToast={showToast}
-          />
-        )}
-
-        {activeTab === 'market' && (
-          <MarketTab
-            lang={lang} t={t} session={session} fbUser={fbUser}
-            market={market} webhookUrl={settings.webhooks?.market} showToast={showToast}
-          />
-        )}
+        {activeTab === 'ranks' && <RanksTab lang={lang} t={t} session={session} members={members} reload={loadAllData} showToast={showToast} />}
+        {activeTab === 'guides' && <GuidesTab lang={lang} t={t} session={session} guides={guides} currentMember={currentMember} webhookUrl={settings.webhooks?.guides} reload={loadAllData} showToast={showToast} />}
+        {activeTab === 'market' && <MarketTab lang={lang} t={t} session={session} market={market} webhookUrl={settings.webhooks?.market} reload={loadAllData} showToast={showToast} />}
       </main>
 
       {showProfileModal && (
         <ProfileModal
-          t={t}
-          initialIgn={session.ign}
+          t={t} initialIgn={session.ign}
           initialLevel={currentMember ? currentMember.level : session.level}
           initialJob={currentMember ? currentMember.job : session.job}
-          onSave={handleSaveProfile}
-          onClose={() => setShowProfileModal(false)}
+          onSave={handleSaveProfile} onClose={() => setShowProfileModal(false)}
         />
       )}
 
       {showWebhookModal && session.isAdmin && (
         <WebhookModal
           t={t} lang={lang} settings={settings}
-          onSave={(webhooks) => {
-            updateSettings({ webhooks });
+          onSave={async (webhooks) => {
+            await updateSettings({ webhooks });
             setShowWebhookModal(false);
             showToast(lang === 'kr' ? '디스코드 웹훅 설정이 저장되었습니다!' : 'Discord webhooks saved!');
           }}
@@ -1210,127 +1064,87 @@ export default function App() {
 // ============================================================================
 // TAB 1: HOME
 // ============================================================================
-function HomeTab({ lang, t, session, fbUser, notices, rules, events, showToast }) {
+function HomeTab({ lang, t, session, notices, rules, events, reload, showToast }) {
   const [modalType, setModalType] = useState(null);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
 
   const handleAdd = async (e) => {
     e.preventDefault();
-    if (!title.trim() || !fbUser) return;
+    if (!title.trim()) return;
     const today = new Date().toISOString().slice(0, 10);
     if (modalType === 'notice') {
-      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'notices'), {
-        titleKr: title, titleEn: title, bodyKr: body, bodyEn: body, date: today
-      });
+      await supabase.from('notices').insert({ title_kr: title, title_en: title, body_kr: body, body_en: body, date: today });
     } else if (modalType === 'rule') {
-      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'rules'), {
-        titleKr: title, titleEn: title, bodyKr: body, bodyEn: body
-      });
+      await supabase.from('rules').insert({ title_kr: title, title_en: title, body_kr: body, body_en: body });
     } else if (modalType === 'event') {
-      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'events'), {
-        titleKr: title, titleEn: title, descKr: body, descEn: body, statusKr: '진행 중', statusEn: 'Active'
-      });
+      await supabase.from('events').insert({ title_kr: title, title_en: title, desc_kr: body, desc_en: body, status_kr: '진행 중', status_en: 'Active' });
     }
     setTitle(''); setBody(''); setModalType(null);
+    await reload();
     showToast(lang === 'kr' ? '등록되었습니다!' : 'Added!');
   };
 
-  const handleDelete = async (col, id) => {
-    if (!session.isAdmin || !fbUser) return;
-    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', col, id));
+  const handleDelete = async (table, id) => {
+    if (!session.isAdmin) return;
+    await supabase.from(table).delete().eq('id', id);
+    await reload();
     showToast(lang === 'kr' ? '삭제되었습니다.' : 'Deleted.');
   };
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <div className="lg:col-span-2 space-y-4">
-        <MapleWindow
-          title={t.notices}
-          icon="🦉"
-          rightExtra={session.isAdmin && (
-            <MapleButton variant="orange" onClick={() => setModalType('notice')} className="px-2 py-0.5 text-[11px] flex items-center gap-1">
-              <Plus className="w-3 h-3" /> {t.addNotice}
-            </MapleButton>
-          )}
-        >
-          <div className="space-y-2.5">
-            {notices.map(n => (
-              <div key={n.id} className="bg-[#0B1729] border border-[#2A4A73] p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <h4 className="font-extrabold text-[#FFD54F] text-sm">{lang === 'kr' ? n.titleKr : n.titleEn}</h4>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[11px] font-mono text-[#7C9BC0]">{n.date}</span>
-                    {session.isAdmin && (
-                      <button onClick={() => handleDelete('notices', n.id)} className="text-[#7C9BC0] hover:text-[#EF5350] cursor-pointer">
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+        <MapleWindow title={t.notices} icon="🦉" rightExtra={session.isAdmin && <MapleButton variant="orange" onClick={() => setModalType('notice')} className="px-2 py-0.5 text-[11px] flex items-center gap-1"><Plus className="w-3 h-3" /> {t.addNotice}</MapleButton>}>
+          {notices.length === 0 ? <p className="text-xs text-[#7C9BC0]">{t.noData}</p> : (
+            <div className="space-y-2.5">
+              {notices.map(n => (
+                <div key={n.id} className="bg-[#0B1729] border border-[#2A4A73] p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <h4 className="font-extrabold text-[#FFD54F] text-sm">{lang === 'kr' ? n.titleKr : n.titleEn}</h4>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[11px] font-mono text-[#7C9BC0]">{n.date}</span>
+                      {session.isAdmin && <button onClick={() => handleDelete('notices', n.id)} className="text-[#7C9BC0] hover:text-[#EF5350] cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>}
+                    </div>
                   </div>
+                  <p className="text-xs text-[#D7E6F7] mt-1.5 leading-relaxed">{lang === 'kr' ? n.bodyKr : n.bodyEn}</p>
                 </div>
-                <p className="text-xs text-[#D7E6F7] mt-1.5 leading-relaxed">{lang === 'kr' ? n.bodyKr : n.bodyEn}</p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </MapleWindow>
 
-        <MapleWindow
-          title={t.rules}
-          icon="📜"
-          rightExtra={session.isAdmin && (
-            <MapleButton variant="orange" onClick={() => setModalType('rule')} className="px-2 py-0.5 text-[11px] flex items-center gap-1">
-              <Plus className="w-3 h-3" /> {t.addRule}
-            </MapleButton>
-          )}
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {rules.map(r => (
-              <div key={r.id} className="bg-[#0B1729] border border-[#4A2A3B] p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <h4 className="font-extrabold text-[#FF8A80] text-xs sm:text-sm">{lang === 'kr' ? r.titleKr : r.titleEn}</h4>
-                  {session.isAdmin && (
-                    <button onClick={() => handleDelete('rules', r.id)} className="text-[#7C9BC0] hover:text-[#EF5350] cursor-pointer">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+        <MapleWindow title={t.rules} icon="📜" rightExtra={session.isAdmin && <MapleButton variant="orange" onClick={() => setModalType('rule')} className="px-2 py-0.5 text-[11px] flex items-center gap-1"><Plus className="w-3 h-3" /> {t.addRule}</MapleButton>}>
+          {rules.length === 0 ? <p className="text-xs text-[#7C9BC0]">{t.noData}</p> : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {rules.map(r => (
+                <div key={r.id} className="bg-[#0B1729] border border-[#4A2A3B] p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <h4 className="font-extrabold text-[#FF8A80] text-xs sm:text-sm">{lang === 'kr' ? r.titleKr : r.titleEn}</h4>
+                    {session.isAdmin && <button onClick={() => handleDelete('rules', r.id)} className="text-[#7C9BC0] hover:text-[#EF5350] cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>}
+                  </div>
+                  <p className="text-xs text-[#D7E6F7] mt-1 leading-relaxed">{lang === 'kr' ? r.bodyKr : r.bodyEn}</p>
                 </div>
-                <p className="text-xs text-[#D7E6F7] mt-1 leading-relaxed">{lang === 'kr' ? r.bodyKr : r.bodyEn}</p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </MapleWindow>
       </div>
 
-      <MapleWindow
-        title={t.events}
-        icon="🏆"
-        rightExtra={session.isAdmin && (
-          <MapleButton variant="orange" onClick={() => setModalType('event')} className="px-2 py-0.5 text-[11px] flex items-center gap-1">
-            <Plus className="w-3 h-3" /> {t.addEvent}
-          </MapleButton>
-        )}
-      >
+      <MapleWindow title={t.events} icon="🏆" rightExtra={session.isAdmin && <MapleButton variant="orange" onClick={() => setModalType('event')} className="px-2 py-0.5 text-[11px] flex items-center gap-1"><Plus className="w-3 h-3" /> {t.addEvent}</MapleButton>}>
         <div className="space-y-3">
-          {events.map(ev => (
+          {events.length === 0 ? <p className="text-xs text-[#7C9BC0]">{t.noData}</p> : events.map(ev => (
             <div key={ev.id} className="bg-[#0B1729] border border-[#2A4A73] p-3">
               <div className="flex items-center justify-between mb-1">
-                <span className="px-1.5 py-0.5 bg-[#5CB85C] text-[#08111F] text-[10px] font-black">
-                  ● {lang === 'kr' ? ev.statusKr : ev.statusEn}
-                </span>
-                {session.isAdmin && (
-                  <button onClick={() => handleDelete('events', ev.id)} className="text-[#7C9BC0] hover:text-[#EF5350] cursor-pointer">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
+                <span className="px-1.5 py-0.5 bg-[#5CB85C] text-[#08111F] text-[10px] font-black">● {lang === 'kr' ? ev.statusKr : ev.statusEn}</span>
+                {session.isAdmin && <button onClick={() => handleDelete('events', ev.id)} className="text-[#7C9BC0] hover:text-[#EF5350] cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>}
               </div>
               <h4 className="font-extrabold text-white text-sm">{lang === 'kr' ? ev.titleKr : ev.titleEn}</h4>
               <p className="text-xs text-[#B8D0EB] mt-1">{lang === 'kr' ? ev.descKr : ev.descEn}</p>
             </div>
           ))}
           <div className="pt-3 border-t border-[#2A4A73] flex items-center justify-center gap-4">
-            <SnowyOwlSVG className="w-12 h-12" />
-            <HogwartsSlimeSVG className="w-12 h-12" />
-            <BlueSnailSVG className="w-12 h-12" />
+            <SnowyOwlSVG className="w-12 h-12" /><HogwartsSlimeSVG className="w-12 h-12" /><BlueSnailSVG className="w-12 h-12" />
           </div>
         </div>
       </MapleWindow>
@@ -1356,30 +1170,25 @@ function HomeTab({ lang, t, session, fbUser, notices, rules, events, showToast }
 }
 
 // ============================================================================
-// TAB 2: PLAY & EVENT (Galleons, Classic DRAW!, Drops, Weekly Drip, Tip King, Donate)
+// TAB 2: PLAY & EVENT
 // ============================================================================
 function PlayEventTab({
-  lang, t, session, fbUser, subTab,
-  members, currentMember, totalWeeklyGalleons, topCollector,
+  lang, t, session, subTab, members, currentMember, totalWeeklyGalleons, topCollector,
   settings, updateSettings, countdown, activeDripWeekKey, handleResetWeek,
-  drops, drips, guides, donations, onGoGuides, showToast
+  drops, drips, guides, donations, onGoGuides, reload, showToast
 }) {
   const [editingWinner, setEditingWinner] = useState(false);
   const [winnerInput, setWinnerInput] = useState(settings.lastWeekWinner || '');
-
   const [isDrawing, setIsDrawing] = useState(false);
   const [drawResult, setDrawResult] = useState([]);
   const [drawMode, setDrawMode] = useState('practice');
   const [newEntryIgn, setNewEntryIgn] = useState('');
   const [newEntryGal, setNewEntryGal] = useState(1);
-
   const [dropLoc, setDropLoc] = useState('');
   const [dropComment, setDropComment] = useState('');
   const [dropImg, setDropImg] = useState('');
-
   const [dripCaption, setDripCaption] = useState('');
   const [dripImg, setDripImg] = useState('');
-
   const [donateMeso, setDonateMeso] = useState(50000);
 
   const myGal = currentMember?.galleons || 0;
@@ -1387,13 +1196,8 @@ function PlayEventTab({
 
   const runWeightedDraw = (mode) => {
     const pool = members.filter(m => (m.galleons || 0) > 0);
-    if (!pool.length) {
-      showToast(lang === 'kr' ? '갈레온을 보유한 길드원이 없습니다!' : 'No members with Galleons!');
-      return;
-    }
-    setDrawMode(mode);
-    setIsDrawing(true);
-    setDrawResult([]);
+    if (!pool.length) { showToast(lang === 'kr' ? '갈레온을 보유한 길드원이 없습니다!' : 'No members with Galleons!'); return; }
+    setDrawMode(mode); setIsDrawing(true); setDrawResult([]);
     setTimeout(() => {
       const qty = Math.min(Number(settings.prizeQty) || 1, pool.length);
       let remaining = [...pool];
@@ -1402,97 +1206,81 @@ function PlayEventTab({
         const totalW = remaining.reduce((s, m) => s + (m.galleons || 0), 0);
         let r = Math.random() * totalW;
         let picked = remaining[0];
-        for (const m of remaining) {
-          r -= (m.galleons || 0);
-          if (r <= 0) { picked = m; break; }
-        }
+        for (const m of remaining) { r -= (m.galleons || 0); if (r <= 0) { picked = m; break; } }
         winners.push(picked);
         remaining = remaining.filter(m => m.id !== picked.id);
       }
-      setDrawResult(winners);
-      setIsDrawing(false);
+      setDrawResult(winners); setIsDrawing(false);
     }, 1000);
   };
 
   const handleAddDrawEntry = async (e) => {
     e.preventDefault();
-    if (!newEntryIgn.trim() || !fbUser) return;
+    if (!newEntryIgn.trim()) return;
     const existing = members.find(m => m.ign.toLowerCase() === newEntryIgn.trim().toLowerCase());
     if (existing) {
-      await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'members', existing.id), { galleons: Number(newEntryGal) });
+      await supabase.from('members').update({ galleons: Number(newEntryGal) }).eq('id', existing.id);
     } else {
-      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'members'), {
+      await supabase.from('members').insert({
         ign: newEntryIgn.trim(), level: 50, job: 'Cleric', rank: 'muggle',
-        galleons: Number(newEntryGal), dropClaimed: false, guidesCount: 0, isAdmin: false
+        galleons: Number(newEntryGal), drop_claimed: false, guides_count: 0, is_admin: false
       });
     }
     setNewEntryIgn(''); setNewEntryGal(1);
+    await reload();
     showToast(lang === 'kr' ? '갈레온 명단이 업데이트되었습니다!' : 'Draw roster updated!');
   };
 
   const handlePostDrop = async (e) => {
     e.preventDefault();
-    if (!dropLoc.trim() || !dropComment.trim() || !fbUser) return;
-    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'drops'), {
-      author: session.ign, location: dropLoc, comment: dropComment, image: dropImg,
-      date: new Date().toISOString().slice(0, 10)
+    if (!dropLoc.trim() || !dropComment.trim()) return;
+    await supabase.from('drops').insert({
+      author: session.ign, location: dropLoc, comment: dropComment, image: dropImg, date: new Date().toISOString().slice(0, 10)
     });
     if (currentMember && !currentMember.dropClaimed) {
-      await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'members', currentMember.id), {
-        galleons: (currentMember.galleons || 0) + 1, dropClaimed: true
-      });
+      await supabase.from('members').update({ galleons: (currentMember.galleons || 0) + 1, drop_claimed: true }).eq('id', currentMember.id);
       showToast(lang === 'kr' ? '드랍 자랑 등록 완료! +1 갈레온 지급 🪙' : 'Drop posted! +1 Galleon earned 🪙');
     } else {
       showToast(lang === 'kr' ? '드랍 자랑이 등록되었습니다!' : 'Drop posted!');
     }
-    if (settings.webhooks?.drops) {
-      sendDiscordWebhook(settings.webhooks.drops, `🪎 새 드랍 자랑! - ${session.ign}`, `**위치:** ${dropLoc}\n**한마디:** ${dropComment}`);
-    }
+    if (settings.webhooks?.drops) sendDiscordWebhook(settings.webhooks.drops, `🪎 새 드랍 자랑! - ${session.ign}`, `**위치:** ${dropLoc}\n**한마디:** ${dropComment}`);
     setDropLoc(''); setDropComment(''); setDropImg('');
+    await reload();
   };
 
   const handlePostDrip = async (e) => {
     e.preventDefault();
-    if (!dripCaption.trim() || !fbUser) return;
-    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'drips'), {
-      author: session.ign, caption: dripCaption, image: dripImg,
-      weeklyVotes: { [activeDripWeekKey]: [] }, allTimeVotes: 0,
-      date: new Date().toISOString().slice(0, 10)
+    if (!dripCaption.trim()) return;
+    await supabase.from('drips').insert({
+      author: session.ign, caption: dripCaption, image: dripImg, weekly_votes: { [activeDripWeekKey]: [] }, all_time_votes: 0, date: new Date().toISOString().slice(0, 10)
     });
-    if (settings.webhooks?.drip) {
-      sendDiscordWebhook(settings.webhooks.drip, `🧥 말킨부인 새 코디 등록! - ${session.ign}`, dripCaption, 0xf2992e);
-    }
+    if (settings.webhooks?.drip) sendDiscordWebhook(settings.webhooks.drip, `🧥 말킨부인 새 코디 등록! - ${session.ign}`, dripCaption, 0xf2992e);
     setDripCaption(''); setDripImg('');
+    await reload();
     showToast(lang === 'kr' ? '코디가 등록되었습니다! ✨' : 'Outfit posted! ✨');
   };
 
   const handleVoteDrip = async (drip) => {
-    if (!fbUser) return;
     const weeklyMap = drip.weeklyVotes || {};
     const currentWeekVoters = weeklyMap[activeDripWeekKey] || [];
     const hasVoted = currentWeekVoters.includes(session.ign);
     const nextVoters = hasVoted ? currentWeekVoters.filter(u => u !== session.ign) : [...currentWeekVoters, session.ign];
     const nextAllTime = Math.max(0, (drip.allTimeVotes || 0) + (hasVoted ? -1 : 1));
-    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'drips', drip.id), {
-      weeklyVotes: { ...weeklyMap, [activeDripWeekKey]: nextVoters },
-      allTimeVotes: nextAllTime
-    });
+    await supabase.from('drips').update({
+      weekly_votes: { ...weeklyMap, [activeDripWeekKey]: nextVoters }, all_time_votes: nextAllTime
+    }).eq('id', drip.id);
+    await reload();
   };
 
   const getWeeklyVoteList = (drip) => (drip.weeklyVotes && drip.weeklyVotes[activeDripWeekKey]) ? drip.weeklyVotes[activeDripWeekKey] : [];
-
-  const bestDresser = useMemo(() => {
-    if (!drips.length) return null;
-    return [...drips].sort((a, b) => getWeeklyVoteList(b).length - getWeeklyVoteList(a).length)[0];
-  }, [drips, activeDripWeekKey]);
+  const bestDresser = useMemo(() => (!drips.length ? null : [...drips].sort((a, b) => getWeeklyVoteList(b).length - getWeeklyVoteList(a).length)[0]), [drips, activeDripWeekKey]);
 
   const handleAwardBestDresser = async () => {
-    if (!session.isAdmin || !bestDresser || !fbUser) return;
+    if (!session.isAdmin || !bestDresser) return;
     const target = members.find(m => m.ign.toLowerCase() === bestDresser.author.toLowerCase());
     if (target) {
-      await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'members', target.id), {
-        galleons: (target.galleons || 0) + 1
-      });
+      await supabase.from('members').update({ galleons: (target.galleons || 0) + 1 }).eq('id', target.id);
+      await reload();
       showToast(lang === 'kr' ? `👑 ${bestDresser.author}님께 베스트 드레서 +1 갈레온 지급!` : `👑 Awarded +1 Galleon to ${bestDresser.author}!`);
     }
   };
@@ -1501,26 +1289,18 @@ function PlayEventTab({
     e.preventDefault();
     const meso = Number(donateMeso);
     const earned = Math.floor(meso / 50000);
-    if (earned < 1 || !fbUser) {
-      showToast(lang === 'kr' ? '최소 50,000 메소 이상 입력해 주세요.' : 'Minimum 50,000 Mesos required.');
-      return;
-    }
-    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'donations'), {
-      donor: session.ign, meso, galleons: earned, approved: false,
-      date: new Date().toISOString().slice(0, 10)
-    });
+    if (earned < 1) { showToast(lang === 'kr' ? '최소 50,000 메소 이상 입력해 주세요.' : 'Minimum 50,000 Mesos required.'); return; }
+    await supabase.from('donations').insert({ donor: session.ign, meso, galleons: earned, approved: false, date: new Date().toISOString().slice(0, 10) });
+    await reload();
     showToast(lang === 'kr' ? `도네이션 신청 완료! 승인 시 +${earned} 갈레온` : `Donation submitted! +${earned} Galleons upon approval`);
   };
 
   const handleApproveDonation = async (don) => {
-    if (!session.isAdmin || !fbUser || don.approved) return;
-    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'donations', don.id), { approved: true });
+    if (!session.isAdmin || don.approved) return;
+    await supabase.from('donations').update({ approved: true }).eq('id', don.id);
     const target = members.find(m => m.ign.toLowerCase() === don.donor.toLowerCase());
-    if (target) {
-      await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'members', target.id), {
-        galleons: (target.galleons || 0) + don.galleons
-      });
-    }
+    if (target) await supabase.from('members').update({ galleons: (target.galleons || 0) + don.galleons }).eq('id', target.id);
+    await reload();
     showToast(lang === 'kr' ? `${don.donor}님께 +${don.galleons} 갈레온 지급 완료!` : `Awarded +${don.galleons} Galleons to ${don.donor}!`);
   };
 
@@ -1532,31 +1312,17 @@ function PlayEventTab({
 
   return (
     <div className="space-y-4">
-      {/* TOP GALLEON STATUS BAR (Left: My/Total + Reset | Right: #1 + Last Winner) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-[#112138] border-2 border-[#08111F] p-3.5 shadow-[3px_3px_0px_rgba(0,0,0,0.45)] flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <div>
-                <p className="text-[11px] font-bold text-[#9BB8D9]">{t.myGalleons}</p>
-                <p className="text-xl font-black text-[#FFD54F]">🪙 {myGal}</p>
-              </div>
+              <div><p className="text-[11px] font-bold text-[#9BB8D9]">{t.myGalleons}</p><p className="text-xl font-black text-[#FFD54F]">🪙 {myGal}</p></div>
               <div className="h-7 w-[2px] bg-[#2A4A73]" />
-              <div>
-                <p className="text-[11px] font-bold text-[#9BB8D9]">{t.totalGalleons}</p>
-                <p className="text-xl font-black text-white">🪙 {totalWeeklyGalleons}</p>
-              </div>
+              <div><p className="text-[11px] font-bold text-[#9BB8D9]">{t.totalGalleons}</p><p className="text-xl font-black text-white">🪙 {totalWeeklyGalleons}</p></div>
               <div className="h-7 w-[2px] bg-[#2A4A73]" />
-              <div>
-                <p className="text-[11px] font-bold text-[#9BB8D9]">{t.winProb}</p>
-                <p className="text-xl font-black text-[#8CE08C]">{winProb}%</p>
-              </div>
+              <div><p className="text-[11px] font-bold text-[#9BB8D9]">{t.winProb}</p><p className="text-xl font-black text-[#8CE08C]">{winProb}%</p></div>
             </div>
-            {session.isAdmin && (
-              <MapleButton variant="danger" onClick={handleResetWeek} className="px-2.5 py-1 text-[11px]">
-                {t.resetWeek}
-              </MapleButton>
-            )}
+            {session.isAdmin && <MapleButton variant="danger" onClick={handleResetWeek} className="px-2.5 py-1 text-[11px]">{t.resetWeek}</MapleButton>}
           </div>
           <div className="bg-[#091220] border border-[#2A4A73] px-2.5 py-1.5 text-xs flex items-center justify-between">
             <span className="text-[#9BB8D9] flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 text-[#74C0FC]" /> {t.resetCountdown}</span>
@@ -1566,29 +1332,21 @@ function PlayEventTab({
 
         <div className="bg-[#112138] border-2 border-[#08111F] p-3.5 shadow-[3px_3px_0px_rgba(0,0,0,0.45)] grid grid-cols-2 gap-3">
           <div className="bg-[#091220] border border-[#2A4A73] p-2.5">
-            <p className="text-[11px] font-bold text-[#FFD54F] flex items-center gap-1">
-              <Crown className="w-3.5 h-3.5" /> {t.topCollector}
-            </p>
+            <p className="text-[11px] font-bold text-[#FFD54F] flex items-center gap-1"><Crown className="w-3.5 h-3.5" /> {t.topCollector}</p>
             <p className="text-base font-black text-white mt-0.5 truncate">{topCollector ? topCollector.ign : '-'}</p>
             <p className="text-xs font-bold text-[#8CE08C]">🪙 {topCollector?.galleons || 0} Galleons</p>
           </div>
           <div className="bg-[#091220] border border-[#2A4A73] p-2.5">
             <div className="flex items-center justify-between">
-              <p className="text-[11px] font-bold text-[#A78BFA] flex items-center gap-1">
-                <Gift className="w-3.5 h-3.5" /> {t.lastWinner}
-              </p>
+              <p className="text-[11px] font-bold text-[#A78BFA] flex items-center gap-1"><Gift className="w-3.5 h-3.5" /> {t.lastWinner}</p>
               {session.isAdmin && !editingWinner && (
-                <button onClick={() => { setWinnerInput(settings.lastWeekWinner || ''); setEditingWinner(true); }} className="text-[#A78BFA] hover:text-white cursor-pointer">
-                  <Edit3 className="w-3.5 h-3.5" />
-                </button>
+                <button onClick={() => { setWinnerInput(settings.lastWeekWinner || ''); setEditingWinner(true); }} className="text-[#A78BFA] hover:text-white cursor-pointer"><Edit3 className="w-3.5 h-3.5" /></button>
               )}
             </div>
             {editingWinner ? (
               <div className="mt-1 flex gap-1">
                 <input value={winnerInput} onChange={(e) => setWinnerInput(e.target.value)} className="w-full bg-[#112138] border border-[#A78BFA] px-1.5 py-0.5 text-xs text-white" />
-                <button onClick={() => { updateSettings({ lastWeekWinner: winnerInput }); setEditingWinner(false); }} className="px-2 bg-[#A78BFA] text-[#08111F] text-xs font-bold cursor-pointer">
-                  <Check className="w-3.5 h-3.5" />
-                </button>
+                <button onClick={() => { updateSettings({ lastWeekWinner: winnerInput }); setEditingWinner(false); }} className="px-2 bg-[#A78BFA] text-[#08111F] text-xs font-bold cursor-pointer"><Check className="w-3.5 h-3.5" /></button>
               </div>
             ) : (
               <p className="text-base font-black text-[#E9D5FF] mt-0.5 truncate">🎉 {settings.lastWeekWinner || '-'}</p>
@@ -1598,66 +1356,32 @@ function PlayEventTab({
         </div>
       </div>
 
-      {/* 2-1 WEEKLY DRAW (chillmaple.com inspired Press DRAW! box + Big Orange DRAW! button) */}
       {subTab === 'draw' && (
         <div className="space-y-4">
           <MapleWindow title={t.practiceDrawTitle} icon="🎁">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-              {/* Left: Classic Dark Inset Box ("Press DRAW!") */}
               <div className="bg-[#08111F] border-2 border-[#2A4A73] min-h-[150px] p-5 flex flex-col items-center justify-center text-center">
                 {isDrawing ? (
-                  <div className="space-y-2">
-                    <Dices className="w-10 h-10 text-[#FFD54F] animate-spin mx-auto" />
-                    <p className="text-xl font-black text-[#FFD54F] tracking-wide">{t.drawing}</p>
-                  </div>
+                  <div className="space-y-2"><Dices className="w-10 h-10 text-[#FFD54F] animate-spin mx-auto" /><p className="text-xl font-black text-[#FFD54F] tracking-wide">{t.drawing}</p></div>
                 ) : drawResult.length > 0 ? (
                   <div className="space-y-2">
-                    <span className="px-2 py-0.5 text-[10px] font-black uppercase bg-[#2B64A3] text-white">
-                      {drawMode === 'official' ? '🏆 OFFICIAL DRAW' : '🎲 PRACTICE DRAW'}
-                    </span>
+                    <span className="px-2 py-0.5 text-[10px] font-black uppercase bg-[#2B64A3] text-white">{drawMode === 'official' ? '🏆 OFFICIAL DRAW' : '🎲 PRACTICE DRAW'}</span>
                     <div className="flex flex-wrap justify-center gap-2 pt-1">
-                      {drawResult.map(w => (
-                        <span key={w.id} className="px-3 py-1 bg-[#F2992E] text-white border-2 border-black font-black text-lg shadow-[2px_2px_0px_#000]">
-                          🎉 {w.ign}
-                        </span>
-                      ))}
+                      {drawResult.map(w => <span key={w.id} className="px-3 py-1 bg-[#F2992E] text-white border-2 border-black font-black text-lg shadow-[2px_2px_0px_#000]">🎉 {w.ign}</span>)}
                     </div>
                     {session.isAdmin && drawMode === 'official' && (
-                      <button
-                        onClick={() => {
-                          updateSettings({ lastWeekWinner: drawResult.map(w => w.ign).join(', ') });
-                          showToast(lang === 'kr' ? '저번 주 당첨자로 등록되었습니다!' : 'Saved as Last Winner!');
-                        }}
-                        className="mt-2 px-3 py-1 bg-[#1B3354] hover:bg-[#24436D] border border-[#FFD54F] text-[#FFD54F] text-xs font-bold cursor-pointer"
-                      >
+                      <button onClick={() => { updateSettings({ lastWeekWinner: drawResult.map(w => w.ign).join(', ') }); showToast(lang === 'kr' ? '저번 주 당첨자로 등록되었습니다!' : 'Saved as Last Winner!'); }} className="mt-2 px-3 py-1 bg-[#1B3354] hover:bg-[#24436D] border border-[#FFD54F] text-[#FFD54F] text-xs font-bold cursor-pointer">
                         {t.setAsLastWinner}
                       </button>
                     )}
                   </div>
                 ) : (
-                  <div>
-                    <p className="text-3xl sm:text-4xl font-black text-white tracking-tight drop-shadow-[2px_2px_0px_#000]">
-                      {t.pressDraw}
-                    </p>
-                    <p className="text-xs text-[#7C9BC0] mt-1.5">
-                      {t.prizeBox} ({settings.prizeQty || 1} EA)
-                    </p>
-                  </div>
+                  <div><p className="text-3xl sm:text-4xl font-black text-white tracking-tight drop-shadow-[2px_2px_0px_#000]">{t.pressDraw}</p><p className="text-xs text-[#7C9BC0] mt-1.5">{t.prizeBox} ({settings.prizeQty || 1} EA)</p></div>
                 )}
               </div>
-
-              {/* Right: Big Classic Maple Orange DRAW! Button */}
               <div className="space-y-3">
-                <MapleButton
-                  variant="orange"
-                  disabled={isDrawing}
-                  onClick={() => runWeightedDraw('practice')}
-                  className="w-full py-4 text-xl tracking-wider"
-                >
-                  {t.drawBtn}
-                </MapleButton>
+                <MapleButton variant="orange" disabled={isDrawing} onClick={() => runWeightedDraw('practice')} className="w-full py-4 text-xl tracking-wider">{t.drawBtn}</MapleButton>
                 <p className="text-xs text-[#9BB8D9] leading-relaxed">{t.practiceSub}</p>
-
                 {session.isAdmin && (
                   <div className="pt-2 border-t border-[#2A4A73] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -1666,9 +1390,7 @@ function PlayEventTab({
                       <span className="font-mono font-extrabold text-white w-5 text-center">{settings.prizeQty || 1}</span>
                       <button onClick={() => updateSettings({ prizeQty: (settings.prizeQty || 1) + 1 })} className="w-6 h-6 bg-[#091220] border border-[#2A4A73] text-white font-bold cursor-pointer">+</button>
                     </div>
-                    <MapleButton variant="blue" disabled={isDrawing} onClick={() => runWeightedDraw('official')} className="px-3 py-1.5 text-xs">
-                      👑 {t.officialDrawBtn}
-                    </MapleButton>
+                    <MapleButton variant="blue" disabled={isDrawing} onClick={() => runWeightedDraw('official')} className="px-3 py-1.5 text-xs">👑 {t.officialDrawBtn}</MapleButton>
                   </div>
                 )}
               </div>
@@ -1683,44 +1405,33 @@ function PlayEventTab({
                 <MapleButton type="submit" variant="orange" className="px-3 py-1.5 text-xs">{t.addEntry}</MapleButton>
               </form>
             )}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {[...members].sort((a, b) => (b.galleons || 0) - (a.galleons || 0)).map(m => {
-                const prob = totalWeeklyGalleons > 0 ? (((m.galleons || 0) / totalWeeklyGalleons) * 100).toFixed(1) : '0.0';
-                return (
-                  <div key={m.id} className="flex items-center justify-between bg-[#091220] border border-[#2A4A73] px-3 py-2">
-                    <div>
-                      <span className="font-extrabold text-xs text-white">{m.ign}</span>
-                      <span className="text-[11px] font-mono text-[#74C0FC] ml-1.5">({prob}%)</span>
+            {members.length === 0 ? <p className="text-xs text-[#7C9BC0]">{t.noData}</p> : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {[...members].sort((a, b) => (b.galleons || 0) - (a.galleons || 0)).map(m => {
+                  const prob = totalWeeklyGalleons > 0 ? (((m.galleons || 0) / totalWeeklyGalleons) * 100).toFixed(1) : '0.0';
+                  return (
+                    <div key={m.id} className="flex items-center justify-between bg-[#091220] border border-[#2A4A73] px-3 py-2">
+                      <div><span className="font-extrabold text-xs text-white">{m.ign}</span><span className="text-[11px] font-mono text-[#74C0FC] ml-1.5">({prob}%)</span></div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-extrabold text-[#FFD54F]">🪙 {m.galleons || 0}</span>
+                        {session.isAdmin && (
+                          <button onClick={async () => { await supabase.from('members').update({ galleons: (m.galleons || 0) + 1 }).eq('id', m.id); await reload(); }} className="w-5 h-5 bg-[#2B64A3] hover:bg-[#F2992E] text-white text-xs font-black cursor-pointer">+</button>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-extrabold text-[#FFD54F]">🪙 {m.galleons || 0}</span>
-                      {session.isAdmin && fbUser && (
-                        <button
-                          onClick={() => updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'members', m.id), { galleons: (m.galleons || 0) + 1 })}
-                          className="w-5 h-5 bg-[#2B64A3] hover:bg-[#F2992E] text-white text-xs font-black cursor-pointer"
-                        >+</button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </MapleWindow>
         </div>
       )}
 
-      {/* 2-2 DROP FLEX */}
       {subTab === 'drops' && (
         <div className="space-y-4">
-          <MapleWindow
-            title={t.dropFlexTitle}
-            icon="💎"
-            rightExtra={
-              <span className={`px-2 py-0.5 text-[10px] font-black ${currentMember?.dropClaimed ? 'bg-[#1B3354] text-[#9BB8D9]' : 'bg-[#F2B705] text-[#08111F]'}`}>
-                {currentMember?.dropClaimed ? t.claimedThisWeek : t.claimable}
-              </span>
-            }
-          >
+          <MapleWindow title={t.dropFlexTitle} icon="💎" rightExtra={
+            <span className={`px-2 py-0.5 text-[10px] font-black ${currentMember?.dropClaimed ? 'bg-[#1B3354] text-[#9BB8D9]' : 'bg-[#F2B705] text-[#08111F]'}`}>{currentMember?.dropClaimed ? t.claimedThisWeek : t.claimable}</span>
+          }>
             <form onSubmit={handlePostDrop} className="space-y-3">
               <div className="text-[11px] text-[#9BB8D9] font-bold">🔗 Syncs with Discord: <span className="text-[#FFD54F]">🪎║드랍자랑-drops</span></div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -1737,7 +1448,6 @@ function PlayEventTab({
               </div>
             </form>
           </MapleWindow>
-
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {drops.map(d => (
               <MapleWindow key={d.id} title={`🪄 ${d.author} — ${d.location}`} icon="💎" rightExtra={<span className="text-[10px] font-mono text-[#CFE2F7]">{d.date}</span>}>
@@ -1749,41 +1459,19 @@ function PlayEventTab({
         </div>
       )}
 
-      {/* 2-3 BEST DRESSER (Weekly Reset Mon 09:00 KST) */}
       {subTab === 'drip' && (
         <div className="space-y-4">
-          <MapleWindow
-            title={t.bestDresser}
-            icon="👑"
-            rightExtra={session.isAdmin && (
-              <div className="flex gap-1.5">
-                <MapleButton variant="orange" onClick={handleAwardBestDresser} className="px-2 py-0.5 text-[10px] flex items-center gap-1">
-                  <Award className="w-3 h-3" /> {t.awardBestDresser}
-                </MapleButton>
-                <MapleButton
-                  variant="danger"
-                  onClick={() => {
-                    updateSettings({ dripResetEpoch: (settings.dripResetEpoch || 1) + 1 });
-                    showToast(lang === 'kr' ? '이번 주 코디 추천수가 초기화되었습니다!' : 'Weekly drip votes reset!');
-                  }}
-                  className="px-2 py-0.5 text-[10px] flex items-center gap-1"
-                >
-                  <RotateCcw className="w-3 h-3" /> {t.resetDripVotes}
-                </MapleButton>
-              </div>
-            )}
-          >
+          <MapleWindow title={t.bestDresser} icon="👑" rightExtra={session.isAdmin && (
+            <div className="flex gap-1.5">
+              <MapleButton variant="orange" onClick={handleAwardBestDresser} className="px-2 py-0.5 text-[10px] flex items-center gap-1"><Award className="w-3 h-3" /> {t.awardBestDresser}</MapleButton>
+              <MapleButton variant="danger" onClick={() => { updateSettings({ dripResetEpoch: (settings.dripResetEpoch || 1) + 1 }); showToast(lang === 'kr' ? '이번 주 코디 추천수가 초기화되었습니다!' : 'Weekly drip votes reset!'); }} className="px-2 py-0.5 text-[10px] flex items-center gap-1"><RotateCcw className="w-3 h-3" /> {t.resetDripVotes}</MapleButton>
+            </div>
+          )}>
             <div className="flex flex-wrap items-center gap-3">
               <WizardMushroomSVG className="w-14 h-14 shrink-0" />
               <div>
-                <p className="text-sm font-extrabold text-[#FFD54F]">
-                  {bestDresser ? `${bestDresser.author} — "${bestDresser.caption}"` : t.noData}
-                </p>
-                {bestDresser && (
-                  <p className="text-xs font-bold text-[#FF8A80] mt-0.5">
-                    ❤️ {t.weeklyVotes}: {getWeeklyVoteList(bestDresser).length} • 🔗 🧥║코디자랑-drip
-                  </p>
-                )}
+                <p className="text-sm font-extrabold text-[#FFD54F]">{bestDresser ? `${bestDresser.author} — "${bestDresser.caption}"` : t.noData}</p>
+                {bestDresser && <p className="text-xs font-bold text-[#FF8A80] mt-0.5">❤️ {t.weeklyVotes}: {getWeeklyVoteList(bestDresser).length} • 🔗 🧥║코디자랑-drip</p>}
               </div>
             </div>
           </MapleWindow>
@@ -1808,12 +1496,8 @@ function PlayEventTab({
               const voted = voters.includes(session.ign);
               return (
                 <MapleWindow key={dr.id} title={dr.author} icon="🧥" rightExtra={<span className="text-[10px] font-mono text-[#CFE2F7]">{dr.date}</span>}>
-                  {dr.image ? (
-                    <img src={dr.image} alt="drip" className="w-full h-44 object-cover bg-[#08111F] border border-[#2A4A73] mb-2.5" />
-                  ) : (
-                    <div className="w-full h-28 bg-[#08111F] border border-[#2A4A73] mb-2.5 flex items-center justify-center">
-                      <RibbonPigSVG className="w-16 h-16" />
-                    </div>
+                  {dr.image ? <img src={dr.image} alt="drip" className="w-full h-44 object-cover bg-[#08111F] border border-[#2A4A73] mb-2.5" /> : (
+                    <div className="w-full h-28 bg-[#08111F] border border-[#2A4A73] mb-2.5 flex items-center justify-center"><RibbonPigSVG className="w-16 h-16" /></div>
                   )}
                   <p className="text-xs text-white mb-2.5">{dr.caption}</p>
                   <div className="flex items-center justify-between text-[11px] text-[#9BB8D9] mb-2">
@@ -1821,8 +1505,7 @@ function PlayEventTab({
                     <span>({t.allTimeVotes}: {dr.allTimeVotes || voters.length})</span>
                   </div>
                   <MapleButton variant={voted ? 'danger' : 'orange'} onClick={() => handleVoteDrip(dr)} className="w-full py-1.5 text-xs flex items-center justify-center gap-1.5">
-                    <Heart className={`w-3.5 h-3.5 ${voted ? 'fill-white' : ''}`} />
-                    {voted ? t.recommended : t.recommend} ({voters.length})
+                    <Heart className={`w-3.5 h-3.5 ${voted ? 'fill-white' : ''}`} />{voted ? t.recommended : t.recommend} ({voters.length})
                   </MapleButton>
                 </MapleWindow>
               );
@@ -1831,32 +1514,26 @@ function PlayEventTab({
         </div>
       )}
 
-      {/* 2-4 TIP KING */}
       {subTab === 'guidesRank' && (
-        <MapleWindow
-          title={t.guidesRankTitle}
-          icon="📝"
-          rightExtra={
-            <MapleButton variant="orange" onClick={onGoGuides} className="px-2.5 py-0.5 text-[11px] flex items-center gap-1">
-              {t.goWriteGuide} <ChevronRight className="w-3.5 h-3.5" />
-            </MapleButton>
-          }
-        >
-          <div className="space-y-2">
-            {guidesLeaderboard.map(([author, count], idx) => (
-              <div key={author} className={`flex items-center justify-between px-3.5 py-2.5 border ${idx === 0 ? 'bg-[#1D3557] border-[#F2B705]' : 'bg-[#091220] border-[#2A4A73]'}`}>
-                <div className="flex items-center gap-2.5">
-                  <span className="text-base font-bold w-6 text-center">{idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}.`}</span>
-                  <span className="font-extrabold text-sm text-white">{author}</span>
+        <MapleWindow title={t.guidesRankTitle} icon="📝" rightExtra={
+          <MapleButton variant="orange" onClick={onGoGuides} className="px-2.5 py-0.5 text-[11px] flex items-center gap-1">{t.goWriteGuide} <ChevronRight className="w-3.5 h-3.5" /></MapleButton>
+        }>
+          {guidesLeaderboard.length === 0 ? <p className="text-xs text-[#7C9BC0]">{t.noData}</p> : (
+            <div className="space-y-2">
+              {guidesLeaderboard.map(([author, count], idx) => (
+                <div key={author} className={`flex items-center justify-between px-3.5 py-2.5 border ${idx === 0 ? 'bg-[#1D3557] border-[#F2B705]' : 'bg-[#091220] border-[#2A4A73]'}`}>
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-base font-bold w-6 text-center">{idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}.`}</span>
+                    <span className="font-extrabold text-sm text-white">{author}</span>
+                  </div>
+                  <span className="text-xs font-extrabold text-[#FFD54F]">{count} Guides</span>
                 </div>
-                <span className="text-xs font-extrabold text-[#FFD54F]">{count} Guides</span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </MapleWindow>
       )}
 
-      {/* 2-5 DONATION */}
       {subTab === 'donate' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <MapleWindow title={t.donateTitle} icon="💰">
@@ -1873,11 +1550,8 @@ function PlayEventTab({
               <MapleButton type="submit" variant="orange" className="w-full py-2.5 text-sm">{t.submitDonate}</MapleButton>
             </form>
           </MapleWindow>
-
           <MapleWindow title={t.donateHistory} icon="📜">
-            {donations.length === 0 ? (
-              <p className="text-xs text-[#7C9BC0]">{t.noData}</p>
-            ) : (
+            {donations.length === 0 ? <p className="text-xs text-[#7C9BC0]">{t.noData}</p> : (
               <div className="space-y-2 max-h-64 overflow-y-auto">
                 {donations.map(don => (
                   <div key={don.id} className="flex items-center justify-between bg-[#091220] border border-[#2A4A73] px-3 py-2">
@@ -1904,9 +1578,9 @@ function PlayEventTab({
 }
 
 // ============================================================================
-// TAB 3: GUILD RANKS (덤블도어 -> 스네이프 -> 해그리드 -> 머글 -> 도비)
+// TAB 3: GUILD RANKS
 // ============================================================================
-function RanksTab({ lang, t, session, fbUser, members, showToast }) {
+function RanksTab({ lang, t, session, members, reload, showToast }) {
   const [newIgn, setNewIgn] = useState('');
   const [newLvl, setNewLvl] = useState(40);
   const [newJob, setNewJob] = useState('Cleric');
@@ -1922,18 +1596,20 @@ function RanksTab({ lang, t, session, fbUser, members, showToast }) {
 
   const handleAddMember = async (e) => {
     e.preventDefault();
-    if (!newIgn.trim() || !fbUser) return;
-    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'members'), {
+    if (!newIgn.trim()) return;
+    await supabase.from('members').insert({
       ign: newIgn.trim(), level: Number(newLvl), job: newJob, rank: newRank,
-      galleons: 0, dropClaimed: false, guidesCount: 0, isAdmin: newRank === 'dumbledore'
+      galleons: 0, drop_claimed: false, guides_count: 0, is_admin: newRank === 'dumbledore'
     });
     setNewIgn('');
+    await reload();
     showToast(lang === 'kr' ? '길드원이 추가되었습니다!' : 'Member added!');
   };
 
   const handleChangeRank = async (memberId, rankId) => {
-    if (!session.isAdmin || !fbUser) return;
-    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'members', memberId), { rank: rankId });
+    if (!session.isAdmin) return;
+    await supabase.from('members').update({ rank: rankId, is_admin: rankId === 'dumbledore' }).eq('id', memberId);
+    await reload();
     showToast(lang === 'kr' ? '등급이 변경되었습니다!' : 'Rank updated!');
   };
 
@@ -1946,12 +1622,8 @@ function RanksTab({ lang, t, session, fbUser, members, showToast }) {
             <form onSubmit={handleAddMember} className="flex flex-wrap gap-1.5">
               <input value={newIgn} onChange={(e) => setNewIgn(e.target.value)} placeholder="IGN" className="w-24 bg-[#091220] border border-[#2A4A73] px-2 py-1 text-xs text-white" />
               <input type="number" value={newLvl} onChange={(e) => setNewLvl(e.target.value)} className="w-14 bg-[#091220] border border-[#2A4A73] px-2 py-1 text-xs text-white" />
-              <select value={newJob} onChange={(e) => setNewJob(e.target.value)} className="bg-[#091220] border border-[#2A4A73] px-2 py-1 text-xs text-white">
-                {JOBS.map(j => <option key={j} value={j}>{j}</option>)}
-              </select>
-              <select value={newRank} onChange={(e) => setNewRank(e.target.value)} className="bg-[#091220] border border-[#2A4A73] px-2 py-1 text-xs text-white">
-                {RANKS.map(r => <option key={r.id} value={r.id}>{lang === 'kr' ? r.kr : r.en}</option>)}
-              </select>
+              <select value={newJob} onChange={(e) => setNewJob(e.target.value)} className="bg-[#091220] border border-[#2A4A73] px-2 py-1 text-xs text-white">{JOBS.map(j => <option key={j} value={j}>{j}</option>)}</select>
+              <select value={newRank} onChange={(e) => setNewRank(e.target.value)} className="bg-[#091220] border border-[#2A4A73] px-2 py-1 text-xs text-white">{RANKS.map(r => <option key={r.id} value={r.id}>{lang === 'kr' ? r.kr : r.en}</option>)}</select>
               <MapleButton type="submit" variant="orange" className="px-2.5 py-1 text-xs">+ {t.addMember}</MapleButton>
             </form>
           )}
@@ -1962,20 +1634,13 @@ function RanksTab({ lang, t, session, fbUser, members, showToast }) {
         {RANKS.map((r, idx) => {
           const rankMembers = members.filter(m => normalizeRankId(m.rank) === r.id);
           return (
-            <MapleWindow
-              key={r.id}
-              title={`#${idx + 1} ${lang === 'kr' ? r.kr : r.en} (${lang === 'kr' ? r.roleKr : r.roleEn})`}
-              icon="⭐"
-              rightExtra={<span className="px-1.5 py-0.5 bg-[#091220] text-[#FFD54F] text-[10px] font-mono font-black">{rankMembers.length}</span>}
-            >
+            <MapleWindow key={r.id} title={`#${idx + 1} ${lang === 'kr' ? r.kr : r.en} (${lang === 'kr' ? r.roleKr : r.roleEn})`} icon="⭐" rightExtra={<span className="px-1.5 py-0.5 bg-[#091220] text-[#FFD54F] text-[10px] font-mono font-black">{rankMembers.length}</span>}>
               <div className="flex items-center gap-3 mb-3 pb-2.5 border-b border-[#2A4A73]">
                 {renderMascot(r.mascot)}
                 <p className="text-xs text-[#B8D0EB]">{lang === 'kr' ? r.descKr : r.descEn}</p>
               </div>
               <div className="space-y-1.5">
-                {rankMembers.length === 0 ? (
-                  <p className="text-xs text-[#7C9BC0] italic">{t.noData}</p>
-                ) : (
+                {rankMembers.length === 0 ? <p className="text-xs text-[#7C9BC0] italic">{t.noData}</p> : (
                   rankMembers.map(m => (
                     <div key={m.id} className="flex items-center justify-between bg-[#091220] border border-[#2A4A73] px-3 py-1.5">
                       <div className="flex items-center gap-2">
@@ -2003,7 +1668,7 @@ function RanksTab({ lang, t, session, fbUser, members, showToast }) {
 // ============================================================================
 // TAB 4: GUIDES
 // ============================================================================
-function GuidesTab({ lang, t, session, fbUser, guides, currentMember, webhookUrl, showToast }) {
+function GuidesTab({ lang, t, session, guides, currentMember, webhookUrl, reload, showToast }) {
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('all');
   const [showForm, setShowForm] = useState(false);
@@ -2011,41 +1676,24 @@ function GuidesTab({ lang, t, session, fbUser, guides, currentMember, webhookUrl
   const [category, setCategory] = useState('training');
   const [content, setContent] = useState('');
 
-  const filtered = guides.filter(g => {
-    const matchCat = catFilter === 'all' || g.category === catFilter;
-    const matchText = g.title.toLowerCase().includes(search.toLowerCase()) || g.content.toLowerCase().includes(search.toLowerCase());
-    return matchCat && matchText;
-  });
+  const filtered = guides.filter(g => (catFilter === 'all' || g.category === catFilter) && (g.title.toLowerCase().includes(search.toLowerCase()) || g.content.toLowerCase().includes(search.toLowerCase())));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!title.trim() || !content.trim() || !fbUser) return;
-    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'guides'), {
-      author: session.ign, category, title, content, date: new Date().toISOString().slice(0, 10)
-    });
-    if (currentMember) {
-      await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'members', currentMember.id), {
-        guidesCount: (currentMember.guidesCount || 0) + 1
-      });
-    }
-    if (webhookUrl) {
-      sendDiscordWebhook(webhookUrl, `📝 새 공략: ${title}`, `작성자: ${session.ign}\n\n${content.slice(0, 200)}`, 0x3b9ae1);
-    }
+    if (!title.trim() || !content.trim()) return;
+    await supabase.from('guides').insert({ author: session.ign, category, title, content, date: new Date().toISOString().slice(0, 10) });
+    if (currentMember) await supabase.from('members').update({ guides_count: (currentMember.guidesCount || 0) + 1 }).eq('id', currentMember.id);
+    if (webhookUrl) sendDiscordWebhook(webhookUrl, `📝 새 공략: ${title}`, `작성자: ${session.ign}\n\n${content.slice(0, 200)}`, 0x3b9ae1);
     setTitle(''); setContent(''); setShowForm(false);
+    await reload();
     showToast(lang === 'kr' ? '공략이 등록되었습니다!' : 'Guide published!');
   };
 
   return (
     <div className="space-y-4">
-      <MapleWindow
-        title={t.guidesTitle}
-        icon="📝"
-        rightExtra={
-          <MapleButton variant="orange" onClick={() => setShowForm(!showForm)} className="px-2.5 py-0.5 text-[11px] flex items-center gap-1">
-            <Plus className="w-3.5 h-3.5" /> {t.writeGuide}
-          </MapleButton>
-        }
-      >
+      <MapleWindow title={t.guidesTitle} icon="📝" rightExtra={
+        <MapleButton variant="orange" onClick={() => setShowForm(!showForm)} className="px-2.5 py-0.5 text-[11px] flex items-center gap-1"><Plus className="w-3.5 h-3.5" /> {t.writeGuide}</MapleButton>
+      }>
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap gap-1.5">
             {[
@@ -2055,9 +1703,7 @@ function GuidesTab({ lang, t, session, fbUser, guides, currentMember, webhookUrl
               { id: 'quest', label: lang === 'kr' ? '퀘스트' : 'Quests' },
               { id: 'meso', label: lang === 'kr' ? '메소 벌기' : 'Meso Tips' },
             ].map(c => (
-              <button key={c.id} onClick={() => setCatFilter(c.id)} className={`px-2.5 py-1 text-xs font-extrabold border cursor-pointer ${catFilter === c.id ? 'bg-[#F2992E] border-black text-white' : 'bg-[#091220] border-[#2A4A73] text-[#B8D0EB]'}`}>
-                {c.label}
-              </button>
+              <button key={c.id} onClick={() => setCatFilter(c.id)} className={`px-2.5 py-1 text-xs font-extrabold border cursor-pointer ${catFilter === c.id ? 'bg-[#F2992E] border-black text-white' : 'bg-[#091220] border-[#2A4A73] text-[#B8D0EB]'}`}>{c.label}</button>
             ))}
           </div>
           <div className="relative">
@@ -2106,7 +1752,7 @@ function GuidesTab({ lang, t, session, fbUser, guides, currentMember, webhookUrl
 // ============================================================================
 // TAB 5: USED MARKET
 // ============================================================================
-function MarketTab({ lang, t, session, fbUser, market, webhookUrl, showToast }) {
+function MarketTab({ lang, t, session, market, webhookUrl, reload, showToast }) {
   const [showForm, setShowForm] = useState(false);
   const [type, setType] = useState('sell');
   const [item, setItem] = useState('');
@@ -2115,39 +1761,26 @@ function MarketTab({ lang, t, session, fbUser, market, webhookUrl, showToast }) 
 
   const handlePost = async (e) => {
     e.preventDefault();
-    if (!item.trim() || !fbUser) return;
-    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'market'), {
-      type, item, price: type === 'share' ? '0' : price, desc,
-      seller: session.ign, status: 'available', date: new Date().toISOString().slice(0, 10)
-    });
-    if (webhookUrl) {
-      sendDiscordWebhook(webhookUrl, `🪙 당근마켓 [${type.toUpperCase()}] ${item}`, `작성자: ${session.ign}\n가격: ${type === 'share' ? '무료 나눔' : price + ' Mesos'}\n설명: ${desc}`, 0x5cb85c);
-    }
+    if (!item.trim()) return;
+    await supabase.from('market').insert({ type, item, price: type === 'share' ? '0' : price, desc_text: desc, seller: session.ign, status: 'available', date: new Date().toISOString().slice(0, 10) });
+    if (webhookUrl) sendDiscordWebhook(webhookUrl, `🪙 당근마켓 [${type.toUpperCase()}] ${item}`, `작성자: ${session.ign}\n가격: ${type === 'share' ? '무료 나눔' : price + ' Mesos'}\n설명: ${desc}`, 0x5cb85c);
     setItem(''); setPrice(''); setDesc(''); setShowForm(false);
+    await reload();
     showToast(lang === 'kr' ? '당근마켓에 매물이 등록되었습니다!' : 'Listing posted!');
   };
 
   const toggleStatus = async (mk) => {
-    if (!fbUser || (mk.seller !== session.ign && !session.isAdmin)) return;
-    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'market', mk.id), {
-      status: mk.status === 'available' ? 'completed' : 'available'
-    });
+    if (mk.seller !== session.ign && !session.isAdmin) return;
+    await supabase.from('market').update({ status: mk.status === 'available' ? 'completed' : 'available' }).eq('id', mk.id);
+    await reload();
   };
 
   return (
     <div className="space-y-4">
-      <MapleWindow
-        title={t.marketTitle}
-        icon="🪙"
-        rightExtra={
-          <MapleButton variant="orange" onClick={() => setShowForm(!showForm)} className="px-2.5 py-0.5 text-[11px] flex items-center gap-1">
-            <Plus className="w-3.5 h-3.5" /> {t.postMarket}
-          </MapleButton>
-        }
-      >
-        <p className="text-xs text-[#9BB8D9]">
-          {lang === 'kr' ? '길드원끼리 자유롭게 아이템을 사고팔고 나누는 공간입니다.' : 'Buy, sell, or share items freely with guildmates.'}
-        </p>
+      <MapleWindow title={t.marketTitle} icon="🪙" rightExtra={
+        <MapleButton variant="orange" onClick={() => setShowForm(!showForm)} className="px-2.5 py-0.5 text-[11px] flex items-center gap-1"><Plus className="w-3.5 h-3.5" /> {t.postMarket}</MapleButton>
+      }>
+        <p className="text-xs text-[#9BB8D9]">{lang === 'kr' ? '길드원끼리 자유롭게 아이템을 사고팔고 나누는 공간입니다.' : 'Buy, sell, or share items freely with guildmates.'}</p>
       </MapleWindow>
 
       {showForm && (
@@ -2176,24 +1809,12 @@ function MarketTab({ lang, t, session, fbUser, market, webhookUrl, showToast }) 
           const isDone = mk.status === 'completed';
           const tagBg = mk.type === 'sell' ? 'bg-[#F2992E] text-[#08111F]' : mk.type === 'buy' ? 'bg-[#3B9AE1] text-white' : 'bg-[#5CB85C] text-[#08111F]';
           return (
-            <MapleWindow
-              key={mk.id}
-              title={mk.item}
-              icon={mk.type === 'share' ? '🎁' : '🪙'}
-              className={isDone ? 'opacity-55' : ''}
-              rightExtra={
-                <span className={`px-1.5 py-0.5 text-[10px] font-black ${tagBg}`}>
-                  {mk.type === 'sell' ? t.sell : mk.type === 'buy' ? t.buy : t.share}
-                </span>
-              }
-            >
+            <MapleWindow key={mk.id} title={mk.item} icon={mk.type === 'share' ? '🎁' : '🪙'} className={isDone ? 'opacity-55' : ''} rightExtra={
+              <span className={`px-1.5 py-0.5 text-[10px] font-black ${tagBg}`}>{mk.type === 'sell' ? t.sell : mk.type === 'buy' ? t.buy : t.share}</span>
+            }>
               <div className="flex items-center justify-between mb-2">
-                <span className="text-sm font-black text-[#FFD54F]">
-                  {mk.type === 'share' ? `🎁 ${t.freeShare}` : `🪙 ${mk.price} Mesos`}
-                </span>
-                <button onClick={() => toggleStatus(mk)} className={`px-2 py-0.5 text-[10px] font-black cursor-pointer ${isDone ? 'bg-[#1B3354] text-[#9BB8D9]' : 'bg-[#5CB85C] text-[#08111F]'}`}>
-                  {isDone ? t.completed : t.available}
-                </button>
+                <span className="text-sm font-black text-[#FFD54F]">{mk.type === 'share' ? `🎁 ${t.freeShare}` : `🪙 ${mk.price} Mesos`}</span>
+                <button onClick={() => toggleStatus(mk)} className={`px-2 py-0.5 text-[10px] font-black cursor-pointer ${isDone ? 'bg-[#1B3354] text-[#9BB8D9]' : 'bg-[#5CB85C] text-[#08111F]'}`}>{isDone ? t.completed : t.available}</button>
               </div>
               <p className="text-xs text-[#D7E6F7] mb-3">{mk.desc}</p>
               <div className="pt-2 border-t border-[#2A4A73] flex justify-between text-[11px] text-[#7C9BC0]">
@@ -2222,9 +1843,7 @@ function ProfileModal({ t, initialIgn, initialLevel, initialJob, onSave, onClose
           <div className="space-y-3">
             <input value={ign} onChange={(e) => setIgn(e.target.value)} placeholder="IGN" className="w-full bg-[#091220] border-2 border-[#2A4A73] px-3 py-2 text-xs text-white" />
             <input type="number" min="1" max="200" value={level} onChange={(e) => setLevel(e.target.value)} className="w-full bg-[#091220] border-2 border-[#2A4A73] px-3 py-2 text-xs text-white" />
-            <select value={job} onChange={(e) => setJob(e.target.value)} className="w-full bg-[#091220] border-2 border-[#2A4A73] px-3 py-2 text-xs text-white">
-              {JOBS.map(j => <option key={j} value={j}>{j}</option>)}
-            </select>
+            <select value={job} onChange={(e) => setJob(e.target.value)} className="w-full bg-[#091220] border-2 border-[#2A4A73] px-3 py-2 text-xs text-white">{JOBS.map(j => <option key={j} value={j}>{j}</option>)}</select>
             <div className="flex justify-end gap-2 pt-1">
               <MapleButton variant="ghost" onClick={onClose} className="px-3 py-1.5 text-xs">{t.cancel}</MapleButton>
               <MapleButton variant="orange" onClick={() => onSave(ign, level, job)} className="px-4 py-1.5 text-xs">{t.save}</MapleButton>
@@ -2242,11 +1861,7 @@ function WebhookModal({ t, lang, settings, onSave, onClose }) {
     <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
       <div className="w-full max-w-lg">
         <MapleWindow title={t.webhookSettings} icon="🔗">
-          <p className="text-xs text-[#9BB8D9] mb-3">
-            {lang === 'kr'
-              ? '각 디스코드 채널의 웹훅 URL을 입력하면 웹사이트 글 작성 시 디스코드로 실시간 자동 전송됩니다.'
-              : 'Paste Discord Channel Webhook URLs to auto-sync posts live to your Discord channels.'}
-          </p>
+          <p className="text-xs text-[#9BB8D9] mb-3">{lang === 'kr' ? '각 디스코드 채널의 웹훅 URL을 입력하면 웹사이트 글 작성 시 디스코드로 실시간 자동 전송됩니다.' : 'Paste Discord Channel Webhook URLs to auto-sync posts live to your Discord channels.'}</p>
           <div className="space-y-2.5 mb-4">
             {[
               { key: 'drops', label: '🪎║드랍자랑-drops Webhook URL' },
